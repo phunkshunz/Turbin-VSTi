@@ -5,6 +5,9 @@ project(VALV VERSION 0.1.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Windows: bygg in C++-runtime i pluginet
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # JUCE hämtas automatiskt vid bygget
 include(FetchContent)
 FetchContent_Declare(
@@ -71,4 +74,11 @@ if(VALV_SNAPSHOT)
     juce_add_console_app(ValvShot PRODUCT_NAME "ValvShot")
     target_sources(ValvShot PRIVATE tools/Snapshot.cpp)
     target_link_libraries(ValvShot PRIVATE Valv juce::juce_audio_utils)
+endif()
+
+# MSVC: läs källkoden som UTF-8
+if(MSVC)
+    if(TARGET Valv)
+        target_compile_options(Valv PRIVATE /utf-8 /bigobj)
+    endif()
 endif()
