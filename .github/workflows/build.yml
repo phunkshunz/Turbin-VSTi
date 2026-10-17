@@ -1,0 +1,71 @@
+name: Bygg VALV för macOS
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write # behövs för att skapa releaser
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Konfigurera
+        run: >
+          cmake -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Bygg
+        run: cmake --build build --config Release -j 3
+
+      - name: Paketera
+        run: |
+          ART=build/Valv_artefacts/Release
+          mkdir -p dist/VALV
+          cp -R "$ART/VST3/VALV.vst3" dist/VALV/
+          cp -R "$ART/AU/VALV.component" dist/VALV/
+          cp -R "$ART/Standalone/VALV.app" dist/VALV/
+          cp scripts/installera.command dist/VALV/
+          chmod +x dist/VALV/installera.command
+          for b in dist/VALV/VALV.vst3 dist/VALV/VALV.component dist/VALV/VALV.app; do
+            codesign --force --deep --sign - "$b"
+          done
+          cd dist && ditto -c -k --keepParent VALV VALV-macOS.zip
+
+      - name: Ladda upp
+        uses: actions/upload-artifact@v4
+        with:
+          name: VALV-macOS
+          path: dist/VALV-macOS.zip
+
+
+  # Varje bygge på main blir en release, så att
+  # .../releases/latest/download/VALV-macOS.zip alltid ger senaste versionen.
+  release:
+    if: github.event_name == 'push'
+    needs: [macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Skapa release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('VALV bygge {0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: "Ladda ner VALV-macOS.zip nedan. Installera enligt README."
+          files: |
+            dist/VALV-macOS.zip
