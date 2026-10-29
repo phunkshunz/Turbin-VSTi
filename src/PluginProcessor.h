@@ -32,6 +32,10 @@ public:
     void setParam (const juce::String& id, float realValue);
     void applyPreset (int index);
     void spin (float amount);                   // SNURRA: slumpa fram ett nytt ljud ur ett befintligt
+    // Tärningar: "a", "b", "nav", "brus", "driv", "f1", "f2", "amp", "e2", "e3", "lfo1", "lfo2", "steg", "sladdar", "chorus", "delay", "reverb" eller "allt"
+    void randomise (const juce::String& section);
+    bool undo();
+    bool canUndo() const { return ! undoStack.empty(); }
     bool saveUserPreset (const juce::String& name);
     bool loadUserPreset (const juce::File& f);
     static juce::File userPresetFolder();
@@ -46,6 +50,8 @@ public:
     std::atomic<int> nameVersion { 0 };
 
 private:
+    void pushUndo();
+    std::vector<juce::ValueTree> undoStack;
     void setNames (const juce::String& name, const juce::String* macros);
     void resetAll();
 

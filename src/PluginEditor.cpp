@@ -247,6 +247,21 @@ protected:
         cards.push_back (std::move (c));
         return *cards.back();
     }
+    // Tärning uppe till höger på ett kort.
+    void dice (Card& c, const char* section, juce::Colour col = sodium)
+    {
+        auto d = std::make_unique<DiceButton> (juce::String::fromUTF8 ("Slumpa ") + c.title + juce::String::fromUTF8 (" inom gränser som låter bra. ÅNGRA tar tillbaka."));
+        d->accent = col;
+        d->onClick = [this, section] { proc.randomise (section); };
+        c.sub = {};
+        addAndMakeVisible (*d);
+        dices.push_back ({ &c, std::move (d) });
+    }
+    void placeDice()
+    {
+        for (auto& [c, d] : dices) { d->setBounds (c->getRight() - 32, c->getY() + 6, 22, 22); d->toFront (false); }
+    }
+    std::vector<std::pair<Card*, std::unique_ptr<DiceButton>>> dices;
     static void row (juce::Rectangle<int> r, std::initializer_list<juce::Component*> cs, int w = 58)
     {
         for (auto* c : cs) { c->setBounds (r.removeFromLeft (w).withSizeKeepingCentre (std::min (w, 58), std::min (r.getHeight(), 62))); }
@@ -301,6 +316,8 @@ public:
         }
         rutt = &combo ("rutt", U ("SERIE: filter 1 sen 2. PARALLELL: båda på samma signal."));
         ampCard = &card ("AMP", "envelope");
+        dice (*oc[0], "a", sodium); dice (*oc[1], "b", cold); dice (*navCard, "nav", concrete); dice (*brusCard, "brus", steel);
+        dice (*drivCard, "driv", concrete); dice (*fc[0], "f1", cold); dice (*fc[1], "f2", cold); dice (*ampCard, "amp", sodium);
         amp[0] = &knob ("amp_a", "ATTACK", sodium); amp[1] = &knob ("amp_d", "DECAY", sodium); amp[2] = &knob ("amp_s", "SUSTAIN", sodium); amp[3] = &knob ("amp_r", "RELEASE", sodium);
     }
 
@@ -317,8 +334,8 @@ public:
             tab[o]->setBounds (top.removeFromTop (24).withWidth (212));
             top.removeFromTop (6);
             warp[o]->setBounds (top.removeFromTop (24).withWidth (82));
-            ok[o][0]->setBounds (r.getX() + 300, r.getY() + 92, 58, 62);
-            ok[o][1]->setBounds (r.getX() + 362, r.getY() + 92, 58, 62);
+            ok[o][0]->setBounds (r.getX() + 298, r.getY() + 58, 58, 62);
+            ok[o][1]->setBounds (r.getX() + 360, r.getY() + 58, 58, 62);
             in.removeFromTop (6);
             row (in.removeFromTop (64), { ok[o][2], ok[o][3], ok[o][4], ok[o][5], ok[o][6], ok[o][7], ok[o][8] });
         }
@@ -351,6 +368,9 @@ public:
         rutt->setBounds (fc[1]->getX() + 12, fc[1]->getBottom() - 30, 110, 22);
         ampCard->setBounds (rc);
         row (rc.reduced (12, 0).withTrimmedTop (40).withHeight (66), { amp[0], amp[1], amp[2], amp[3] }, 74);
+        // filtertypen flyttas vänster om tärningen
+        for (int f = 0; f < 2; ++f) ftyp[f]->setBounds (fc[f]->getRight() - 146, fc[f]->getY() + 6, 106, 22);
+        placeDice();
     }
 
 private:
@@ -384,6 +404,8 @@ public:
         stepLen = &knob ("steg_len", U ("LÄNGD"), cold); stepGlid = &knob ("steg_glid", "GLID", cold);
         stepTakt = &combo ("steg_takt");
         matCard = &card ("SLADDAR", U ("16 modulationer: källa → mål"));
+        dice (*e2Card, "e2", cold); dice (*e3Card, "e3", concrete); dice (*lc[0], "lfo1", sodium); dice (*lc[1], "lfo2", sodium);
+        dice (*stepCard, "steg", cold); dice (*matCard, "sladdar", sodium);
         for (int i = 0; i < kSlots; ++i) { slots[(size_t) i] = std::make_unique<SlotRow> (p, i); addAndMakeVisible (*slots[(size_t) i]); }
     }
     void resized() override
@@ -394,7 +416,7 @@ public:
         row (e2Card->getBounds().reduced (8, 0).withTrimmedTop (34).withHeight (66), { e2[0], e2[1], e2[2], e2[3] }, 64);
         e3Card->setBounds (top.removeFromLeft (w)); top.removeFromLeft (8);
         row (e3Card->getBounds().reduced (8, 0).withTrimmedTop (34).withHeight (66), { e3[0], e3[1], e3[2], e3[3] }, 64);
-        e3loop->setBounds (e3Card->getRight() - 56, e3Card->getY() + 6, 46, 20);
+        e3loop->setBounds (e3Card->getRight() - 90, e3Card->getY() + 7, 50, 20);
         for (int l = 0; l < 2; ++l)
         {
             lc[l]->setBounds (top.removeFromLeft (w)); top.removeFromLeft (8);
@@ -402,7 +424,7 @@ public:
             lform[l]->setBounds (c.getX() + 10, c.getY() + 34, 112, 22);
             lsync[l]->setBounds (c.getX() + 10, c.getY() + 62, 112, 22);
             lhast[l]->setBounds (c.getX() + 128, c.getY() + 32, 58, 62);
-            lom[l]->setBounds (c.getRight() - 76, c.getY() + 6, 66, 20);
+            lom[l]->setBounds (c.getRight() - 110, c.getY() + 7, 70, 20);
         }
         auto st = juce::Rectangle<int> (0, 120, 1090, 140);
         stepCard->setBounds (st);
@@ -419,6 +441,7 @@ public:
             auto& col = i < 8 ? left : in;
             slots[(size_t) i]->setBounds (col.removeFromTop (26));
         }
+        placeDice();
     }
 private:
     StepEditor steps;
@@ -443,6 +466,7 @@ public:
         rvCard = &card ("REVERB", U ("åttalinjers rum"));
         rv[0] = &knob ("rv_storlek", "STORLEK", concrete); rv[1] = &knob ("rv_damp", U ("DÄMPNING"), concrete); rv[2] = &knob ("rv_mix", "MIX", concrete);
         mCard = &card ("MASTER", U ("golvgaranti: limiter vid −0,3 dBFS"));
+        dice (*chCard, "chorus", cold); dice (*dlCard, "delay", sodium); dice (*rvCard, "reverb", concrete);
         ms[0] = &knob ("bredd", "BREDD", steel); ms[1] = &knob ("master", "MASTER", steel);
     }
     void resized() override
@@ -460,6 +484,7 @@ public:
         mCard->setBounds (r);
         row (mCard->getBounds().reduced (12, 0).withTrimmedTop (50).withHeight (66), { ms[0], ms[1] }, 80);
         helpArea = { 0, 176, 1090, 300 };
+        placeDice();
     }
     void paint (juce::Graphics& g) override
     {
@@ -498,6 +523,12 @@ public:
         spinBtn.setTooltip (U ("SNURRA: ett nytt ljud ur ett slumpat fabriksljud. Alltid inom gränser som låter bra."));
         spinBtn.onClick = [this] { proc.spin (1.0f); };
         addAndMakeVisible (spinBtn);
+        allBtn.setColour (juce::TextButton::buttonColourId, sodium.withAlpha (0.3f));
+        allBtn.setTooltip (U ("Slumpa allt, inom gränser som låter bra. Makrona behålls. ÅNGRA tar tillbaka."));
+        allBtn.onClick = [this] { proc.randomise ("allt"); };
+        undoBtn.setTooltip (U ("Tillbaka till hur det var före senaste slumpen, SNURRA eller presetet."));
+        undoBtn.onClick = [this] { proc.undo(); };
+        addAndMakeVisible (allBtn); addAndMakeVisible (undoBtn);
         saveBtn.setTooltip (U ("Spara ljudet i Musik/Phunkshunz/TURBIN Presets."));
         saveBtn.onClick = [this] { askSave(); };
         addAndMakeVisible (saveBtn);
@@ -538,6 +569,8 @@ public:
         const int w = inner.getWidth() / kMacros;
         for (auto& m : macros) m->setBounds (inner.removeFromLeft (w).withSizeKeepingCentre (70, 72));
         for (int t = 0; t < 3; ++t) tabs[t].setBounds (12 + t * 112, 166, 106, 26);
+        allBtn.setBounds (902, 166, 110, 26);
+        undoBtn.setBounds (1016, 166, 72, 26);
         const auto page = juce::Rectangle<int> (5, 198, 1090, 516);
         motor.setBounds (page); motion.setBounds (page); fxPage.setBounds (page);
         about.setBounds (getLocalBounds());
@@ -615,6 +648,7 @@ private:
     {
         const int v = proc.nameVersion.load();
         if (v != lastVersion) { lastVersion = v; syncPresetUi(); repaint(); }
+        undoBtn.setEnabled (proc.canUndo());
         logo.spin += 0.02f + 0.25f * proc.synth.meter.load();
         logo.repaint();
         repaint (meterArea);
@@ -623,7 +657,7 @@ private:
     TurbinProcessor& proc;
     Logo logo;
     juce::ComboBox catBox, presetBox, userBox;
-    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, spinBtn { "SNURRA" }, saveBtn { "SPARA" };
+    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, spinBtn { "SNURRA" }, saveBtn { "SPARA" }, allBtn { "SLUMPA ALLT" }, undoBtn { juce::String::fromUTF8 ("ÅNGRA") };
     std::array<std::unique_ptr<MacroKnob>, kMacros> macros;
     juce::TextButton tabs[3];
     MotorPage motor;

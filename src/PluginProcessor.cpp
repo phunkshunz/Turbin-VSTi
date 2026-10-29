@@ -9,6 +9,7 @@ TurbinProcessor::TurbinProcessor()
 {
     cache.init (apvts);
     applyPreset (1);   // första basen, så att det låter direkt
+    undoStack.clear();
 }
 
 bool TurbinProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -105,6 +106,7 @@ void TurbinProcessor::applyPreset (int index)
     const auto& all = presets();
     if (index < 0 || index >= (int) all.size()) return;
     const auto& pr = all[(size_t) index];
+    pushUndo();
     resetAll();
     for (const auto& [id, v] : pr.values) setParam (id, v);
     currentPreset.store (index);
@@ -115,6 +117,7 @@ void TurbinProcessor::spin (float amount)
 {
     // Snurra turbinen: utgå från ett slumpat fabriksljud och vrid på det som
     // ändrar karaktären, inom gränser som alltid låter bra.
+    pushUndo();
     juce::Random r;
     const auto& all = presets();
     const int base = 1 + r.nextInt ((int) all.size() - 1);
@@ -136,6 +139,138 @@ void TurbinProcessor::spin (float amount)
     for (int m = 0; m < kMacros; ++m) macros[m] = macroName (m);
     setNames (patchName() + juce::String::fromUTF8 (" (snurrad)"), macros);
     currentPreset.store (-1);
+}
+
+// ------------------------------------------------------------ tärningar och ångra
+void TurbinProcessor::pushUndo()
+{
+    undoStack.push_back (apvts.copyState());
+    if (undoStack.size() > 24) undoStack.erase (undoStack.begin());
+}
+
+bool TurbinProcessor::undo()
+{
+    if (undoStack.empty()) return false;
+    apvts.replaceState (undoStack.back());
+    undoStack.pop_back();
+    currentPreset.store (-1);
+    ++nameVersion;
+    return true;
+}
+
+void TurbinProcessor::randomise (const juce::String& section)
+{
+    pushUndo();
+    juce::Random r;
+    auto rnd = [&] (float lo, float hi) { return lo + (hi - lo) * r.nextFloat(); };
+    auto pick = [&] (std::initializer_list<float> c) { return *(c.begin() + r.nextInt ((int) c.size())); };
+    const bool all = section == "allt";
+    auto is = [&] (const char* s) { return all || section == s; };
+
+    for (int o = 0; o < 2; ++o)
+    {
+        if (! is (o == 0 ? "a" : "b")) continue;
+        setParam (oid (o, "tab"), (float) r.nextInt (kNumTables));
+        setParam (oid (o, "pos"), rnd (0.0f, 1.0f));
+        setParam (oid (o, "vrid"), r.nextFloat() < 0.5f ? 0.0f : (float) (1 + r.nextInt (kNumWarps - 1)));
+        setParam (oid (o, "vridm"), rnd (0.0f, 0.6f));
+        setParam (oid (o, "uni"), pick ({ 1, 1, 3, 5 }));
+        setParam (oid (o, "det"), rnd (0.1f, 0.35f));
+        setParam (oid (o, "sprid"), rnd (0.4f, 1.0f));
+        if (o == 0) { setParam ("a_niva", rnd (0.7f, 0.85f)); setParam ("a_okt", 0); setParam ("a_semi", 0); setParam ("a_fin", 0); }
+        else
+        {
+            setParam ("b_niva", rnd (0.0f, 0.6f));
+            setParam ("b_okt", pick ({ -1, 0, 0, 1 }));
+            setParam ("b_semi", pick ({ 0, 0, 7, 12, -5 }));
+            setParam ("b_fin", rnd (-8.0f, 8.0f));
+        }
+    }
+    if (is ("nav"))
+    {
+        setParam ("nav_kvot", pick ({ 0.5f, 1.0f, 2.0f, 3.0f, 4.0f }));
+        setParam ("nav_a", rnd (0.0f, 0.35f)); setParam ("nav_b", rnd (0.0f, 0.3f));
+        setParam ("b_till_a", r.nextBool() ? 0.0f : rnd (0.0f, 0.3f));
+    }
+    if (is ("brus")) { setParam ("brus", r.nextFloat() < 0.6f ? 0.0f : rnd (0.02f, 0.25f)); setParam ("brusfarg", rnd (0.2f, 1.0f)); }
+    if (is ("driv")) { setParam ("driv_typ", r.nextFloat() < 0.8f ? (float) (1 + r.nextInt (kNumDrives - 1)) : 0.0f); setParam ("driv", rnd (0.05f, 0.5f)); }
+    if (is ("f1"))
+    {
+        const float t = pick ({ (float) FLp24, (float) FLp24, (float) FLp12, (float) FStege, (float) FBp, (float) FFormant });
+        setParam ("f1_typ", t);
+        setParam ("f1_frek", rnd (0.35f, 0.8f));
+        setParam ("f1_res", t == (float) FStege ? rnd (0.2f, 0.85f) : rnd (0.05f, 0.6f));
+        setParam ("f1_env", rnd (-0.1f, 0.6f)); setParam ("f1_key", rnd (0.3f, 0.7f));
+    }
+    if (is ("f2"))
+    {
+        setParam ("f2_typ", pick ({ (float) FAv, (float) FAv, (float) FLp12, (float) FHp, (float) FNotch, (float) FKam }));
+        setParam ("f2_frek", rnd (0.3f, 0.95f)); setParam ("f2_res", rnd (0.05f, 0.4f));
+        setParam ("rutt", (float) r.nextInt (2));
+    }
+    auto env = [&] (const char* e, bool slowOk)
+    {
+        const bool slow = slowOk && r.nextFloat() < 0.25f;
+        setParam (juce::String (e) + "_a", slow ? rnd (0.5f, 1.5f) : rnd (0.001f, 0.3f));
+        setParam (juce::String (e) + "_d", rnd (0.2f, 1.5f));
+        setParam (juce::String (e) + "_s", rnd (0.3f, 1.0f));
+        setParam (juce::String (e) + "_r", rnd (0.05f, 1.2f));
+    };
+    if (is ("amp")) env ("amp", true);
+    if (is ("e2")) env ("e2", false);
+    if (is ("e3")) { env ("e3", true); setParam ("e3_loop", r.nextFloat() < 0.3f ? 1.0f : 0.0f); }
+    for (int l = 0; l < 2; ++l)
+    {
+        if (! is (l == 0 ? "lfo1" : "lfo2")) continue;
+        setParam (lfid (l, "form"), (float) r.nextInt (kNumLfoShapes));
+        setParam (lfid (l, "hast"), rnd (0.1f, 6.0f));
+        setParam (lfid (l, "synk"), r.nextFloat() < 0.4f ? 0.0f : (float) (3 + r.nextInt (10)));
+        setParam (lfid (l, "om"), r.nextBool() ? 1.0f : 0.0f);
+    }
+    if (is ("steg"))
+    {
+        for (int k = 0; k < kSteps; ++k)
+        {
+            float v = r.nextFloat() < 0.45f ? rnd (0.2f, 1.0f) : rnd (-1.0f, -0.2f);
+            if (k % 4 == 0) v = std::max (v, 0.4f);   // ettorna betonas, så det känns som techno
+            setParam ("steg_" + juce::String (k + 1), v);
+        }
+        setParam ("steg_len", pick ({ 16, 16, 8, 12, 7, 5 }));
+        setParam ("steg_takt", pick ({ 2, 2, 4, 1 }));
+        setParam ("steg_glid", rnd (0.0f, 0.3f));
+    }
+    if (is ("sladdar"))
+    {
+        // skriv bara över sladdar som inte är makron (makrona hör till presetet)
+        struct Route { int src, dst; float lo, hi; };
+        static const Route good[] = {
+            { SrcLfo1, DstAPos, 0.1f, 0.4f }, { SrcLfo2, DstF1Cut, 0.05f, 0.25f }, { SrcEnv3, DstBPos, 0.2f, 0.6f }, { SrcSteg, DstF1Cut, 0.2f, 0.45f },
+            { SrcVel, DstF1Cut, 0.1f, 0.3f }, { SrcModhjul, DstAVrid, 0.3f, 0.7f }, { SrcSlump, DstPan, 0.3f, 0.7f }, { SrcEnv2, DstNavMangd, 0.2f, 0.6f },
+            { SrcAmp, DstDriv, 0.1f, 0.4f }, { SrcLfo1, DstBVrid, 0.1f, 0.4f }, { SrcSteg, DstAPos, 0.1f, 0.35f }, { SrcEnv3, DstF2Cut, 0.1f, 0.4f },
+            { SrcTryck, DstF1Cut, 0.2f, 0.5f }, { SrcLfo2, DstDetune, 0.05f, 0.2f } };
+        std::vector<int> free;
+        for (int i = 0; i < kSlots; ++i)
+        {
+            const int src = (int) apvts.getRawParameterValue (mid (i, "kalla"))->load();
+            if (src < SrcMakro1) { free.push_back (i); setParam (mid (i, "kalla"), 0); setParam (mid (i, "mal"), 0); setParam (mid (i, "mangd"), 0); }
+        }
+        const int want = std::min ((int) free.size(), 3 + r.nextInt (4));
+        for (int k = 0; k < want; ++k)
+        {
+            const auto& g = good[r.nextInt ((int) std::size (good))];
+            setParam (mid (free[(size_t) k], "kalla"), (float) g.src);
+            setParam (mid (free[(size_t) k], "mal"), (float) g.dst);
+            setParam (mid (free[(size_t) k], "mangd"), rnd (g.lo, g.hi));
+        }
+    }
+    if (is ("chorus")) { setParam ("ch_mix", rnd (0.0f, 0.5f)); setParam ("ch_hast", rnd (0.1f, 0.7f)); setParam ("ch_djup", rnd (0.2f, 0.7f)); }
+    if (is ("delay")) { setParam ("dl_tid", (float) r.nextInt (7)); setParam ("dl_aterk", rnd (0.2f, 0.6f)); setParam ("dl_ton", rnd (0.3f, 0.7f)); setParam ("dl_mix", rnd (0.0f, 0.35f)); setParam ("dl_pingpong", r.nextBool() ? 1.0f : 0.0f); }
+    if (is ("reverb")) { setParam ("rv_storlek", rnd (0.4f, 0.95f)); setParam ("rv_damp", rnd (0.3f, 0.7f)); setParam ("rv_mix", rnd (0.0f, 0.45f)); }
+    currentPreset.store (-1);
+    juce::String macros[kMacros];
+    for (int m = 0; m < kMacros; ++m) macros[m] = macroName (m);
+    const auto base = patchName().upToFirstOccurrenceOf (juce::String::fromUTF8 (" (slump)"), false, false);
+    setNames (base + juce::String::fromUTF8 (" (slump)"), macros);
 }
 
 juce::File TurbinProcessor::userPresetFolder()

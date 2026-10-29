@@ -37,6 +37,7 @@ TURBIN ersätter VALV i det här repot. Gamla VALV ligger kvar i plugin-mappen t
 | **Sladdar** | 16 modulationer: 20 källor (envelopes, LFO, stegverk, anslag, tangent, modhjul, tryck, slump och 8 makron) till 27 mål. |
 | **Makron** | 8 makron som varje preset kopplar och döper. |
 | **Effekter** | CHORUS, DELAY (ping-pong med band), REVERB (åtta linjer), BREDD och master med limiter vid −0,3 dBFS. |
+| **Slump** | En tärning på varje kort (kamrarna, navet, brus, driv, filtren, envelopes, LFO, stegverk, sladdar och effekterna), SLUMPA ALLT och ÅNGRA. Slumpen håller sig inom gränser som låter bra, och sladdarnas tärning rör aldrig makrona. |
 | **Presets** | Runt 300 i 13 kategorier: BAS, SUB, SYRA, LEAD, STAB, PAD, PLOCK, KLANG, ATMO, SEKVENS, PERK, FX och RÖST. **SNURRA** slumpar fram nya ljud, **SPARA** lägger dina egna i Musik/Phunkshunz/TURBIN Presets. |
 
 ## Bygga själv
