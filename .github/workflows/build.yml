@@ -1,4 +1,4 @@
-name: Bygg VALV för macOS och Windows
+name: Bygg TURBIN för macOS
 
 on:
   push:
@@ -11,7 +11,28 @@ permissions:
   contents: write # behövs för att skapa releaser
 
 jobs:
+  # Manualen görs till PDF av Chrome och läggs i Mac-zippen.
+  manual:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gör PDF-manualen
+        run: |
+          mkdir -p dist
+          google-chrome --headless=new --no-sandbox --disable-gpu --no-pdf-header-footer \
+            --virtual-time-budget=20000 --run-all-compositor-stages-before-draw \
+            --print-to-pdf="$PWD/dist/TURBIN-Manual.pdf" "file://$PWD/manual/manual.html"
+          test -s dist/TURBIN-Manual.pdf
+
+      - name: Ladda upp
+        uses: actions/upload-artifact@v4
+        with:
+          name: TURBIN-Manual
+          path: dist/TURBIN-Manual.pdf
+
   macos:
+    needs: manual
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
@@ -26,59 +47,37 @@ jobs:
       - name: Bygg
         run: cmake --build build --config Release -j 3
 
+      - name: Hämta manualen
+        uses: actions/download-artifact@v4
+        with:
+          name: TURBIN-Manual
+          path: dist/TURBIN
+
       - name: Paketera
         run: |
-          ART=build/Valv_artefacts/Release
-          mkdir -p dist/VALV
-          cp -R "$ART/VST3/VALV.vst3" dist/VALV/
-          cp -R "$ART/AU/VALV.component" dist/VALV/
-          cp -R "$ART/Standalone/VALV.app" dist/VALV/
-          cp scripts/installera.command dist/VALV/
-          chmod +x dist/VALV/installera.command
-          for b in dist/VALV/VALV.vst3 dist/VALV/VALV.component dist/VALV/VALV.app; do
+          ART=build/Turbin_artefacts/Release
+          mkdir -p dist/TURBIN
+          cp -R "$ART/VST3/TURBIN.vst3" dist/TURBIN/
+          cp -R "$ART/AU/TURBIN.component" dist/TURBIN/
+          cp -R "$ART/Standalone/TURBIN.app" dist/TURBIN/
+          cp scripts/installera.command dist/TURBIN/
+          chmod +x dist/TURBIN/installera.command
+          for b in dist/TURBIN/TURBIN.vst3 dist/TURBIN/TURBIN.component dist/TURBIN/TURBIN.app; do
             codesign --force --deep --sign - "$b"
           done
-          cd dist && ditto -c -k --keepParent VALV VALV-macOS.zip
+          cd dist && ditto -c -k --keepParent TURBIN TURBIN-macOS.zip
 
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
-          name: VALV-macOS
-          path: dist/VALV-macOS.zip
-
-
-  windows:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Konfigurera
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64
-
-      - name: Bygg
-        run: cmake --build build --config Release --parallel 4
-
-      - name: Paketera
-        shell: pwsh
-        run: |
-          $ART = "build/Valv_artefacts/Release"
-          New-Item -ItemType Directory -Force dist/VALV | Out-Null
-          Copy-Item -Recurse "$ART/VST3/VALV.vst3" dist/VALV/
-          Copy-Item "$ART/Standalone/VALV.exe" dist/VALV/
-          Copy-Item scripts/installera.bat dist/VALV/
-          Compress-Archive -Path dist/VALV -DestinationPath dist/VALV-Windows.zip
-
-      - name: Ladda upp
-        uses: actions/upload-artifact@v4
-        with:
-          name: VALV-Windows
-          path: dist/VALV-Windows.zip
+          name: TURBIN-macOS
+          path: dist/TURBIN-macOS.zip
 
   # Varje bygge på main blir en release, så att
-  # .../releases/latest/download/VALV-macOS.zip alltid ger senaste versionen.
+  # .../releases/latest/download/TURBIN-macOS.zip alltid ger senaste versionen.
   release:
     if: github.event_name == 'push'
-    needs: [macos, windows]
+    needs: [manual, macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -89,11 +88,11 @@ jobs:
       - name: Skapa release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('bygge-{0}', github.run_number) }}
-          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('VALV bygge {0}', github.run_number) }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('turbin-bygge-{0}', github.run_number) }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('TURBIN bygge {0}', github.run_number) }}
           target_commitish: ${{ github.sha }}
           make_latest: true
-          body: "Ladda ner VALV-macOS.zip nedan. Installera enligt README."
+          body: "Ladda ner TURBIN-macOS.zip nedan och installera enligt README. Manualen ligger i zippen och som PDF här."
           files: |
-            dist/VALV-macOS.zip
-            dist/VALV-Windows.zip
+            dist/TURBIN-macOS.zip
+            dist/TURBIN-Manual.pdf

@@ -1,74 +1,59 @@
 #pragma once
 
-#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_audio_processors/juce_audio_processors.h>
 #include "Presets.h"
-#include <deque>
 
-// VALV: synth med stort ljudbibliotek. Phunkshunz AUDIO, serien MASKINHALLEN.
-class ValvProcessor : public juce::AudioProcessor
+class TurbinProcessor : public juce::AudioProcessor
 {
 public:
-    ValvProcessor();
+    TurbinProcessor();
+    ~TurbinProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
-    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-
-    const juce::String getName() const override { return "VALV"; }
+    const juce::String getName() const override { return "TURBIN"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 4.0; }
-
-    // Ljuden syns också i DAW:ens preset-lista
-    int getNumPrograms() override { return (int) valv::factoryPresets().size(); }
-    int getCurrentProgram() override { return juce::jmax (0, currentPreset.load()); }
-    void setCurrentProgram (int index) override { loadPreset (index); }
-    const juce::String getProgramName (int index) override
-    {
-        const auto& list = valv::factoryPresets();
-        return juce::isPositiveAndBelow (index, (int) list.size()) ? list[(size_t) index].group + " - " + list[(size_t) index].name : juce::String();
-    }
+    double getTailLengthSeconds() const override { return 6.0; }
+    int getNumPrograms() override { return (int) tb::presets().size(); }
+    int getCurrentProgram() override { return std::max (0, currentPreset.load()); }
+    void setCurrentProgram (int i) override { applyPreset (i); }
+    const juce::String getProgramName (int i) override { return i >= 0 && i < getNumPrograms() ? tb::presets()[(size_t) i].name : juce::String(); }
     void changeProgramName (int, const juce::String&) override {}
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
 
-    void getStateInformation (juce::MemoryBlock& destData) override;
-    void setStateInformation (const void* data, int sizeInBytes) override;
+    void setParam (const juce::String& id, float realValue);
+    void applyPreset (int index);
+    void spin (float amount);                   // SNURRA: slumpa fram ett nytt ljud ur ett befintligt
+    bool saveUserPreset (const juce::String& name);
+    bool loadUserPreset (const juce::File& f);
+    static juce::File userPresetFolder();
+    juce::Array<juce::File> userPresets() const;
+
+    juce::String macroName (int m) const { const juce::ScopedLock sl (nameLock); return macroNames[m]; }
+    juce::String patchName() const { const juce::ScopedLock sl (nameLock); return currentName; }
 
     juce::AudioProcessorValueTreeState apvts;
-    juce::MidiKeyboardState keyboardState;
-
-    void loadPreset (int index);
-    std::atomic<int> currentPreset { -1 };
-
-    // TÄRNINGAR: blandar ljud ur samma grupp och skruvar lite, så att det blir något nytt men aldrig skrik.
-    enum Dice { DiceAll, DiceOsc, DiceFilter, DiceEnv, DiceLfo, DiceFx };
-    void dice (int what);
-    bool undo();
-    bool canUndo() const { return ! undoStack.empty(); }
-    std::atomic<int> diceCount { 0 };
-
-    juce::String currentGroup() const;
-
-    std::atomic<float> level { 0.0f }, valveReduction { 0.0f };
-
-    static juce::String idOf (int p) { return valv::paramDefs()[(size_t) p].id; }
+    tb::Synth synth;
+    std::atomic<int> currentPreset { 0 };
+    std::atomic<int> nameVersion { 0 };
 
 private:
-    std::array<float, valv::NumParams> readValues() const;
-    void setValues (const std::array<float, valv::NumParams>& v, const juce::Array<int>& only);
-    void pushUndo();
+    void setNames (const juce::String& name, const juce::String* macros);
+    void resetAll();
 
-    valv::Engine engine;
-    std::array<std::atomic<float>*, valv::NumParams> raw {};
-    float modWheel = 0.0f, bend = 0.0f;
-    std::atomic<bool> panicPending { false };
-    double sr = 44100.0;
-    std::deque<juce::MemoryBlock> undoStack;
-    juce::Random diceRng;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ValvProcessor)
+    tb::ParamCache cache;
+    tb::Params params;
+    int maxBlock = 512;
+    juce::CriticalSection nameLock;
+    juce::String macroNames[tb::kMacros];
+    juce::String currentName;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TurbinProcessor)
 };

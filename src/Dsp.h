@@ -1,305 +1,277 @@
 #pragma once
 
-#include <juce_dsp/juce_dsp.h>
-#include <cmath>
+// MASKINHALLEN – gemensamma DSP-byggstenar (delas mellan SPÅN och VENTIL).
+// Inga allokeringar i ljudtråden. Allt är rena structs.
 
-// VALV: DSP-byggstenar (samma som i KOLV). Allt här körs i ljudtråden: inga allokeringar.
-namespace valv
+#include <cmath>
+#include <cstdint>
+#include <algorithm>
+#include <array>
+#include <vector>
+
+namespace mh
 {
-inline float fastTanh (float x) noexcept
+constexpr float kPi = 3.14159265358979f;
+constexpr float kTwoPi = 6.28318530717959f;
+
+inline float clampf (float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
+inline float lerpf (float a, float b, float t) { return a + (b - a) * t; }
+inline float dbToGain (float db) { return std::pow (10.0f, db * 0.05f); }
+inline float midiToHz (float m) { return 440.0f * std::pow (2.0f, (m - 69.0f) / 12.0f); }
+inline float semiToRatio (float s) { return std::pow (2.0f, s / 12.0f); }
+
+// ---------------------------------------------------------------- slump
+// Frödstyrd hash: samma frö ger alltid samma tal. All "slump" i musiken går
+// genom den här, så att samma ställe i låten låter likadant varje gång.
+inline uint32_t hash32 (uint32_t x)
 {
-    // Padé-approximation, mjuk och billig, klipps vid ±3
-    x = juce::jlimit (-3.0f, 3.0f, x);
+    x ^= x >> 16; x *= 0x7feb352dU;
+    x ^= x >> 15; x *= 0x846ca68bU;
+    x ^= x >> 16;
+    return x;
+}
+inline uint32_t hashMix (uint32_t a, uint32_t b) { return hash32 (a * 0x9e3779b9U ^ hash32 (b + 0x632be59bU)); }
+inline uint32_t hashMix (uint32_t a, uint32_t b, uint32_t c) { return hashMix (hashMix (a, b), c); }
+inline uint32_t hashMix (uint32_t a, uint32_t b, uint32_t c, uint32_t d) { return hashMix (hashMix (a, b, c), d); }
+inline float hashFloat (uint32_t h) { return (float) (h >> 8) * (1.0f / 16777216.0f); }
+
+struct Rng
+{
+    uint32_t s = 0x12345678U;
+    Rng() = default;
+    explicit Rng (uint32_t seed) : s (hash32 (seed ^ 0xa511e9b3U) | 1U) {}
+    uint32_t next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return s; }
+    float uni() { return (float) (next() >> 8) * (1.0f / 16777216.0f); }
+    float bi() { return uni() * 2.0f - 1.0f; }
+    int below (int n) { return n <= 1 ? 0 : (int) (next() % (uint32_t) n); }
+    bool chance (float p) { return uni() < p; }
+};
+
+// Mjuk slumpkurva (för andning/drift): ny punkt med jämna mellanrum, cosinus emellan.
+struct SmoothRandom
+{
+    Rng rng { 777 };
+    float a = 0, b = 0, phase = 1.0f, inc = 0.0f;
+    void setRate (float hz, float sr) { inc = hz / sr; }
+    void seed (uint32_t s) { rng = Rng (s); a = rng.bi(); b = rng.bi(); phase = 0; }
+    float next()
+    {
+        phase += inc;
+        if (phase >= 1.0f) { phase -= 1.0f; a = b; b = rng.bi(); }
+        const float t = 0.5f - 0.5f * std::cos (phase * kPi);
+        return a + (b - a) * t;
+    }
+};
+
+// ---------------------------------------------------------------- filter
+struct OnePole
+{
+    float z = 0, a = 0;
+    void setCutoff (float hz, float sr) { a = 1.0f - std::exp (-kTwoPi * clampf (hz, 1.0f, sr * 0.49f) / sr); }
+    float lp (float x) { z += a * (x - z); return z; }
+    float hp (float x) { return x - lp (x); }
+    void reset() { z = 0; }
+};
+
+// TPT state variable filter (Zavalishin). Stabil även när den moduleras snabbt.
+struct Svf
+{
+    float ic1 = 0, ic2 = 0, g = 0, k = 1.4f, a1 = 0, a2 = 0, a3 = 0;
+    void set (float hz, float q, float sr)
+    {
+        g = std::tan (kPi * clampf (hz, 10.0f, sr * 0.45f) / sr);
+        k = 1.0f / clampf (q, 0.3f, 30.0f);
+        a1 = 1.0f / (1.0f + g * (g + k)); a2 = g * a1; a3 = g * a2;
+    }
+    struct Out { float lp, bp, hp; };
+    Out tick (float x)
+    {
+        const float v3 = x - ic2;
+        const float v1 = a1 * ic1 + a2 * v3;
+        const float v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0f * v1 - ic1; ic2 = 2.0f * v2 - ic2;
+        return { v2, v1, x - k * v1 - v2 };
+    }
+    float lp (float x) { return tick (x).lp; }
+    float hp (float x) { return tick (x).hp; }
+    float bp (float x) { return tick (x).bp; }
+    void reset() { ic1 = ic2 = 0; }
+};
+
+// Linkwitz-Riley 4 (två Butterworth i rad) – delar upp i låg och hög som summerar platt.
+struct Crossover
+{
+    Svf lp1, lp2, hp1, hp2;
+    void set (float hz, float sr)
+    {
+        const float q = 0.70710678f;
+        lp1.set (hz, q, sr); lp2.set (hz, q, sr); hp1.set (hz, q, sr); hp2.set (hz, q, sr);
+    }
+    void split (float x, float& lo, float& hi) { lo = lp2.lp (lp1.lp (x)); hi = hp2.hp (hp1.hp (x)); }
+    void reset() { lp1.reset(); lp2.reset(); hp1.reset(); hp2.reset(); }
+};
+
+// Envelopefölja (peak) med separat attack/release.
+struct Follower
+{
+    float env = 0, a = 0, r = 0;
+    void set (float attackMs, float releaseMs, float sr)
+    {
+        a = 1.0f - std::exp (-1.0f / (0.001f * attackMs * sr));
+        r = 1.0f - std::exp (-1.0f / (0.001f * releaseMs * sr));
+    }
+    float tick (float x) { x = std::fabs (x); env += (x > env ? a : r) * (x - env); return env; }
+};
+
+// ---------------------------------------------------------------- mättnad
+inline float softClip (float x) { return x / (1.0f + std::fabs (x)); }
+inline float tanhFast (float x)
+{
+    x = clampf (x, -4.5f, 4.5f);
     const float x2 = x * x;
     return x * (27.0f + x2) / (27.0f + 9.0f * x2);
 }
 
-//==============================================================================
-// PolyBLEP: rundar av hoppen i vågformen så att det inte viker ner fula övertoner (aliasing).
-// Oscillatorerna körs dessutom i 4x oversampling, så resultatet blir mycket rent.
-inline float polyBlep (float t, float dt) noexcept
+// Bandmättnad: pre-emphasis, mjuk kurva, de-emphasis + lite högfrekvensdämpning.
+struct Tape
 {
-    if (t < dt)        { t /= dt;                 return t + t - t * t - 1.0f; }
-    if (t > 1.0f - dt) { t = (t - 1.0f) / dt;     return t * t + t + t + 1.0f; }
-    return 0.0f;
-}
-
-struct Osc
-{
-    float phase = 0.0f;
-
-    void reset (float p = 0.0f) noexcept { phase = p - std::floor (p); }
-
-    // morph 0 = såg, 1 = fyrkant (mjuk övergång emellan)
-    // skew 0..1: SKEV trycker ihop första halvan av vågen, så att den blir sned och nasal
-    float next (float dt, float morph, float skew = 0.0f) noexcept
+    OnePole pre, de, hf;
+    void prepare (float sr) { pre.setCutoff (3000.0f, sr); de.setCutoff (3000.0f, sr); hf.setCutoff (15000.0f, sr); }
+    float tick (float x, float drive)
     {
-        const float t = phase;
-        float out;
-        if (skew < 0.001f)
-        {
-            float saw = 2.0f * t - 1.0f - polyBlep (t, dt);
-            float t2 = t + 0.5f; if (t2 >= 1.0f) t2 -= 1.0f;
-            float sq = (t < 0.5f ? 1.0f : -1.0f) + polyBlep (t, dt) - polyBlep (t2, dt);
-            out = saw + morph * (sq - saw);
-        }
-        else
-        {
-            const float w = 0.5f - 0.45f * skew; // var mitten av vågen hamnar
-            const float tw = t < w ? 0.5f * t / w : 0.5f + 0.5f * (t - w) / (1.0f - w);
-            float saw = 2.0f * tw - 1.0f - polyBlep (t, dt);
-            float t2 = t - w; if (t2 < 0.0f) t2 += 1.0f;
-            float sq = (t < w ? 1.0f : -1.0f) + polyBlep (t, dt) - polyBlep (t2, dt);
-            out = saw + morph * (sq - saw);
-        }
-        phase += dt;
-        if (phase >= 1.0f) phase -= 1.0f;
-        if (phase < 0.0f) phase += 1.0f;
-        return out;
+        if (drive <= 0.0001f) return x;
+        const float hi = pre.hp (x);
+        float y = x + hi * 0.5f * drive;
+        y = tanhFast (y * (1.0f + 2.5f * drive)) / (1.0f + 1.2f * drive);
+        const float hi2 = de.hp (y);
+        y -= hi2 * 0.33f * drive;
+        return lerpf (y, hf.lp (y), 0.5f * drive);
     }
 };
 
-//==============================================================================
-// Zero-delay-feedback ladder-filter (Zavalishin). Stabilt vid snabb modulering,
-// självsvänger snyggt och tanh i återkopplingen gör att det mättas analogt i stället för att skena.
-struct Ladder
+// ---------------------------------------------------------------- golvgaranti
+// Limiter med kort framförhållning. Taket i dB (-0.3 enligt specen).
+struct Limiter
 {
-    enum Mode { Ladder24, Acid18, Soft12 };
-
-    void reset() noexcept { s[0] = s[1] = s[2] = s[3] = 0.0f; }
-
-    // k: 0..4.2 (över ca 4 självsvänger det)
-    float process (float x, float cutoffHz, float k, float drive, Mode mode, float fs) noexcept
+    static constexpr int kLook = 64;
+    std::array<float, kLook> dl {}, dr {};
+    int w = 0, holdCount = 0;
+    float gain = 1.0f, rel = 0.0f, att = 0.0f, ceiling = 0.966f, held = 0.0f, holdDecay = 0.999f;
+    void prepare (float sr, float ceilingDb = -0.3f)
     {
-        cutoffHz = juce::jlimit (20.0f, juce::jmin (20000.0f, fs * 0.42f), cutoffHz);
-        const float g = std::tan (juce::MathConstants<float>::pi * cutoffHz / fs);
-        const float G = g / (1.0f + g);
-        const float b = 1.0f / (1.0f + g);
-        const float G2 = G * G, G3 = G2 * G, G4 = G3 * G;
-
-        const float S = G3 * b * s[0] + G2 * b * s[1] + G * b * s[2] + b * s[3];
-        // lite bas-kompensation, så att resonansen inte äter upp hela botten
-        const float in = x * (1.0f + 0.35f * k);
-        float u = (in - k * S) / (1.0f + k * G4);
-        u = fastTanh (u * drive) / drive;
-
-        float y[4];
-        float v = u;
-        for (int i = 0; i < 4; ++i)
-        {
-            const float vv = (v - s[i]) * G;
-            y[i] = vv + s[i];
-            s[i] = y[i] + vv;
-            v = y[i];
-        }
-        switch (mode)
-        {
-            case Ladder24: return y[3];
-            case Acid18:   return 0.65f * y[2] + 0.35f * y[3];
-            case Soft12:   return y[1];
-        }
-        return y[3];
+        rel = 1.0f - std::exp (-1.0f / (0.08f * sr));
+        att = 1.0f - std::exp (-1.0f / (0.0004f * sr));
+        holdDecay = std::exp (-1.0f / (0.004f * sr));
+        ceiling = dbToGain (ceilingDb);
+        dl.fill (0); dr.fill (0); w = 0; gain = 1.0f; held = 0; holdCount = 0;
     }
-
-    float s[4] {};
+    static constexpr int latency() { return kLook; }
+    void tick (float& l, float& r)
+    {
+        // toppvärde som hålls lika länge som framförhållningen (O(1) per sampel)
+        const float a = std::max (std::fabs (l), std::fabs (r));
+        if (a >= held) { held = a; holdCount = kLook; }
+        else if (--holdCount <= 0) held *= holdDecay;
+        const float target = held > ceiling ? ceiling / held : 1.0f;
+        gain += (target < gain ? att : rel) * (target - gain);
+        const float ol = dl[(size_t) w], orr = dr[(size_t) w];
+        dl[(size_t) w] = l; dr[(size_t) w] = r;
+        w = (w + 1) % kLook;
+        l = clampf (ol * gain, -ceiling, ceiling);
+        r = clampf (orr * gain, -ceiling, ceiling);
+    }
 };
 
-struct OnePole
+// Allt under 120 Hz blir mono.
+struct MonoBass
 {
-    float z = 0.0f, a = 0.0f;
-    void setCutoff (float hz, double sr) noexcept { a = std::exp (-juce::MathConstants<float>::twoPi * hz / (float) sr); }
-    float lp (float x) noexcept { z = x + a * (z - x); return z; }
-    float hp (float x) noexcept { return x - lp (x); }
+    Crossover xl, xr;
+    void prepare (float sr, float hz = 120.0f) { xl.set (hz, sr); xr.set (hz, sr); xl.reset(); xr.reset(); }
+    void tick (float& l, float& r)
+    {
+        float ll, lh, rl, rh;
+        xl.split (l, ll, lh); xr.split (r, rl, rh);
+        const float m = 0.5f * (ll + rl);
+        l = m + lh; r = m + rh;
+    }
 };
 
-//==============================================================================
-// OLJA: långsam, slumpmässig drift, som en analog maskin som blivit varm.
-// Ger ett värde mellan -1 och 1 som vandrar mjukt.
-struct Drift
+// ---------------------------------------------------------------- fördröjning
+struct DelayLine
 {
-    void prepare (double sr, juce::int64 seed) { rate = sr; rng.setSeed (seed); counter = 0; target = value = 0.0f; smooth.setCutoff (0.6f, sr); }
-
-    float next() noexcept
+    std::vector<float> buf;
+    int w = 0, mask = 0;
+    void prepare (int maxSamples)
     {
-        if (--counter <= 0)
-        {
-            target = rng.nextFloat() * 2.0f - 1.0f;
-            counter = (int) (rate * (0.35 + 0.9 * rng.nextDouble()));
-        }
-        // två steg utjämning så att det aldrig hackar
-        value = smooth.lp (target);
-        return value;
+        int n = 1; while (n < maxSamples + 4) n <<= 1;
+        buf.assign ((size_t) n, 0.0f); mask = n - 1; w = 0;
     }
-
-    double rate = 44100.0;
-    juce::Random rng;
-    int counter = 0;
-    float target = 0.0f, value = 0.0f;
-    OnePole smooth;
+    void push (float x) { buf[(size_t) w] = x; w = (w + 1) & mask; }
+    // läs d sampel bakåt (d >= 1), linjär interpolation
+    float read (float d) const
+    {
+        const float rp = (float) w - d;
+        const int i0 = (int) std::floor (rp);
+        const float f = rp - (float) i0;
+        const float a = buf[(size_t) (i0 & mask)], b = buf[(size_t) ((i0 + 1) & mask)];
+        return a + (b - a) * f;
+    }
+    float readInt (int d) const { return buf[(size_t) ((w - d) & mask)]; }
+    void clear() { std::fill (buf.begin(), buf.end(), 0.0f); }
 };
 
-//==============================================================================
-// SÄKERHETSVENTIL: limiter med kort förhandslyssning (lookahead) och ett mjukt tak.
-// Hur hårt man än kör VALV kan den inte skena eller skära sönder öronen.
-class SafetyValve
+// ---------------------------------------------------------------- samplerålder
+// 90/00-talets samplare: bitdjup, samplingsfrekvens och färg.
+enum class Age { Ny = 0, S950, Sp1200, Mpc60 };
+
+struct AgeProc
 {
-public:
-    static constexpr float threshold = 0.71f; // ca -3 dB
-
-    void prepare (double sampleRate)
+    float hold = 0, phase = 0, srRatio = 1.0f;
+    OnePole post, pre;
+    float sr = 48000.0f;
+    int mode = -1;
+    void prepare (float sampleRate) { sr = sampleRate; mode = -1; }
+    void setMode (int m)
     {
-        sr = sampleRate;
-        lookahead = juce::jmax (1, (int) std::round (sr * 0.0015));
-        bufL.assign ((size_t) lookahead + 1, 0.0f);
-        bufR.assign ((size_t) lookahead + 1, 0.0f);
-        pos = 0;
-        env = 0.0f;
-        gain = 1.0f;
-        attCoef = std::exp (-1.0f / (float) (sr * 0.0012));
-        relCoef = std::exp (-1.0f / (float) (sr * 0.160));
+        if (m == mode) return;
+        mode = m;
+        float target = sr;
+        if (m == (int) Age::S950) target = 31250.0f;
+        else if (m == (int) Age::Sp1200) target = 26040.0f;
+        else if (m == (int) Age::Mpc60) target = 40000.0f;
+        srRatio = std::min (1.0f, target / sr);
+        post.setCutoff (m == (int) Age::Mpc60 ? 11000.0f : (m == (int) Age::S950 ? 13000.0f : 20000.0f), sr);
+        pre.setCutoff (m == (int) Age::S950 ? 14000.0f : 20000.0f, sr);
     }
-
-    int getLatency() const noexcept { return lookahead; }
-
-    // stereo in/ut (länkad), returnerar största dämpningen i blocket (0..1, 0 = ingen)
-    float process (float* L, float* R, int n) noexcept
+    float tick (float x)
     {
-        float maxReduction = 0.0f;
-        const int size = (int) bufL.size();
-        for (int i = 0; i < n; ++i)
-        {
-            const float a = juce::jmax (std::abs (L[i]), std::abs (R[i]));
-            env = a > env ? a : env * relCoef + a * (1.0f - relCoef);
-            const float want = env > threshold ? threshold / env : 1.0f;
-            gain = want < gain ? want + (gain - want) * attCoef : want + (gain - want) * relCoef;
-
-            bufL[(size_t) pos] = L[i];
-            bufR[(size_t) pos] = R[i];
-            int rp = pos - lookahead; if (rp < 0) rp += size;
-            const float dl = bufL[(size_t) rp], dr = bufR[(size_t) rp];
-            if (++pos >= size) pos = 0;
-
-            L[i] = softCeiling (dl * gain);
-            R[i] = softCeiling (dr * gain);
-            maxReduction = juce::jmax (maxReduction, 1.0f - gain);
-        }
-        return maxReduction;
+        if (mode <= 0) return x;
+        x = pre.lp (x);
+        phase += srRatio;
+        if (phase >= 1.0f) { phase -= 1.0f; hold = x; }
+        float y = hold;
+        const float levels = mode == (int) Age::Mpc60 ? 4096.0f : 2048.0f; // 12/13 bitar
+        y = (float) (int) (y * levels + (y >= 0 ? 0.5f : -0.5f)) / levels;
+        if (mode == (int) Age::Mpc60) y = tanhFast (y * 1.25f) * 0.85f;
+        if (mode == (int) Age::Sp1200) y = tanhFast (y * 1.1f);
+        return post.lp (y);
     }
-
-    // rakt igenom upp till 0.8, sedan böjs det av mot 0.98. Sista skyddet.
-    static float softCeiling (float x) noexcept
-    {
-        const float a = std::abs (x);
-        if (a <= 0.8f) return x;
-        return std::copysign (0.8f + 0.18f * std::tanh ((a - 0.8f) / 0.18f), x);
-    }
-
-private:
-    double sr = 44100.0;
-    std::vector<float> bufL, bufR;
-    int pos = 0, lookahead = 1;
-    float env = 0.0f, gain = 1.0f, attCoef = 0.0f, relCoef = 0.0f;
-};
-//==============================================================================
-// VECK: wavefolder. Vågen viks tillbaka när den slår i taket: metalliskt, skevt, tjockt.
-inline float fold (float x, float amount) noexcept
-{
-    if (amount < 0.001f) return x;
-    const float g = 1.0f + 5.0f * amount;
-    const float y = std::sin (x * g * juce::MathConstants<float>::halfPi);
-    return x + amount * (y - x);
-}
-
-//==============================================================================
-// KROSS: bitreducering + decimering (sample-and-hold). Medvetet skitigt.
-struct Crusher
-{
-    void reset() { hold = 0.0f; phase = 1.0f; }
-
-    // bits01: 0 = rent, 1 = 3 bitar. decim01: 0 = rent, 1 = ca 1/40 av samplerate
-    float process (float x, float bits01, float decim01) noexcept
-    {
-        if (decim01 > 0.001f)
-        {
-            phase += 1.0f / (1.0f + 39.0f * decim01 * decim01);
-            if (phase >= 1.0f) { phase -= 1.0f; hold = x; }
-            x = hold;
-        }
-        else hold = x;
-        if (bits01 > 0.001f)
-        {
-            const float steps = std::exp2 (16.0f - 13.0f * bits01);
-            x = std::round (x * steps) / steps;
-        }
-        return x;
-    }
-
-    float hold = 0.0f, phase = 1.0f;
 };
 
-//==============================================================================
-// EKO: ping-pong dub-delay med filter i återkopplingen och tejp-wobble.
-class DubDelay
+// Vinylsus: glesa knaster + mycket svagt brus.
+struct Vinyl
 {
-public:
-    void prepare (double sampleRate)
+    Rng rng { 4242 };
+    OnePole crackleLp, hissLp;
+    float sr = 48000;
+    void prepare (float s) { sr = s; crackleLp.setCutoff (3500.0f, s); hissLp.setCutoff (6000.0f, s); }
+    float tick (float amount)
     {
-        sr = sampleRate;
-        const int size = (int) (sr * 4.0) + 8;
-        bufL.assign ((size_t) size, 0.0f);
-        bufR.assign ((size_t) size, 0.0f);
-        writePos = 0;
-        for (auto& f : hp) { f.setCutoff (180.0f, sr); f.z = 0; }
-        for (auto& f : lp) { f.setCutoff (3000.0f, sr); f.z = 0; }
-        phase = 0;
-        smoothedDelay.reset (sr, 0.25);
+        if (amount <= 0.0001f) return 0.0f;
+        float c = 0.0f;
+        if (rng.uni() < 0.00035f * amount * 48000.0f / sr * 3.0f) c = rng.bi() * (0.3f + 0.7f * rng.uni());
+        const float hiss = hissLp.lp (rng.bi()) * 0.015f;
+        return (crackleLp.lp (c) * 0.25f + hiss) * amount;
     }
-
-    // in: mono sändning. ut: läggs till L/R. fb 0..0.95, tone 0..1, wobble 0..1
-    void process (const float* in, float* outL, float* outR, int n, float delaySec, float fb, float tone, float wobble, float level)
-    {
-        const int size = (int) bufL.size();
-        const float lpHz = 800.0f + tone * tone * 7000.0f;
-        const float hpHz = 120.0f + tone * 400.0f;
-        for (auto& f : lp) f.setCutoff (lpHz, sr);
-        for (auto& f : hp) f.setCutoff (hpHz, sr);
-        smoothedDelay.setTargetValue (juce::jlimit (0.01f, 3.5f, delaySec));
-        const float feedback = juce::jlimit (0.0f, 0.95f, fb);
-        const float lfoInc = juce::MathConstants<float>::twoPi * 0.55f / (float) sr;
-
-        for (int i = 0; i < n; ++i)
-        {
-            phase += lfoInc;
-            if (phase > juce::MathConstants<float>::twoPi) phase -= juce::MathConstants<float>::twoPi;
-            const float wob = wobble * 0.004f * std::sin (phase) + wobble * 0.0015f * std::sin (phase * 2.7f);
-            const float d = (smoothedDelay.getNextValue() + wob) * (float) sr;
-
-            float rp = (float) writePos - d;
-            while (rp < 0) rp += (float) size;
-            const int i0 = (int) rp;
-            const int i1 = (i0 + 1) % size;
-            const float fr = rp - (float) i0;
-            const float dl = bufL[(size_t) i0] + fr * (bufL[(size_t) i1] - bufL[(size_t) i0]);
-            const float dr = bufR[(size_t) i0] + fr * (bufR[(size_t) i1] - bufR[(size_t) i0]);
-
-            outL[i] += dl * level;
-            outR[i] += dr * level;
-
-            // ping-pong: vänster matar höger och tvärtom
-            const float fl = fastTanh (lp[0].lp (hp[0].hp (dr)) * feedback * 1.1f) / 1.1f;
-            const float frr = fastTanh (lp[1].lp (hp[1].hp (dl)) * feedback * 1.1f) / 1.1f;
-            bufL[(size_t) writePos] = in[i] + fl;
-            bufR[(size_t) writePos] = frr;
-            if (++writePos >= size) writePos = 0;
-        }
-    }
-
-private:
-    double sr = 44100.0;
-    std::vector<float> bufL, bufR;
-    int writePos = 0;
-    OnePole hp[2], lp[2];
-    float phase = 0.0f;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> smoothedDelay;
 };
-} // namespace valv
+} // namespace mh

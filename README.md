@@ -1,83 +1,47 @@
-# VALV
+# TURBIN
 
-Synth med stort ljudbibliotek, som VST3 och AU för macOS. Phunkshunz AUDIO, serien **MASKINHALLEN**. Syskon till BETONG, ARMERING, FUKT, KOLV och SMUTS.
+Fet vågtabells- och fasmodulationssynth som VST3 och AU för macOS. Phunkshunz AUDIO, serien **MASKINHALLEN**. Syskon till BETONG, FUKT, FRÄS, SMIDET, SMUTS, KOLV, SPÅN och VENTIL.
 
-Valvet är där ljuden förvaras: tunga basar, 303-syra, dub-stabs, leads, mattor och udda, djupa ljud. Allt ska gå att lyssna på: ekot kan aldrig skena och filtret skriker aldrig.
-
-Klicka på loggan uppe till vänster för att läsa om båtvarvet Docklands.
+TURBIN är kraftverket i Maskinhallen: två vågtabellskamrar, ett nav som fasmodulerar, två filter som tål att skrika, sladdar överallt och runt 300 egna ljud att starta från. Allt renderas i dubbel samplingsfrekvens, så höga toner, synk och FM låter rent.
 
 ## Ladda ner
 
-https://github.com/phunkshunz/Valv-VSTi/releases/latest/download/VALV-macOS.zip
+https://github.com/phunkshunz/Turbin-VSTi/releases/latest/download/TURBIN-macOS.zip
 
 Ladda inte ner via den gröna knappen **Code**. Den ger bara källkoden, inte pluginet.
 
-## Installera på Mac
+## Installera
 
 Dubbelklicka på zip-filen i Hämtade filer. Öppna sedan Terminal och kör:
 
 ```
-bash ~/Downloads/VALV/installera.command
+bash ~/Downloads/TURBIN/installera.command
 ```
 
-Starta om Bitwig, eller tryck **Rescan** under Settings › Locations › Plug-ins. Sök på VALV.
+**Stäng Bitwig helt och starta igen.** TURBIN ligger bland instrumenten. Kräver macOS 11 eller nyare, Intel eller Apple Silicon.
 
-## Så funkar den
+TURBIN ersätter VALV i det här repot. Gamla VALV ligger kvar i plugin-mappen tills du tar bort den själv.
 
-**Spela:** med MIDI från Bitwig eller ett keyboard, eller klicka på tangenterna längst ned. C3 = mitten-C, som i Bitwig.
+## Vad finns i maskinen
 
-**VALVET** (till vänster): 76 ljud i sex grupper. Klicka på en grupp, klicka på ett ljud. Du kan också bläddra med ◀ ▶ uppe i mitten. Ljuden syns också i Bitwigs preset-lista. Alla är volymjusterade så att de låter ungefär lika starkt.
-
-| Grupp | Stil |
+| Del | Vad den gör |
 |---|---|
-| BAS | tunga, rullande basar |
-| ACID | 303-syra med glid och accent |
-| STAB | korta ackord, dub och Detroit |
-| SYNTH | leads, hoovers och signaler |
-| YTA | mattor och långa ytor |
-| DJUP | udda, feta och djupa ljud |
+| **Kammare A och B** | 24 egna vågtabeller med 64 bildrutor var (TURBIN, SÅGBLAD, PULS, SINUSVIK, FORMANT, ORGEL, SKRAMMEL, SYNK, FM, VASS, GLAS, BRUSKAM, TRAPPA, SPEKTRUM, RÖST, STÅL, OKTAV, VÅGVIK, HALVSINUS, KAOS, TRIANGELPULS, SYRA, MOLN). Vridning (BÖJ, SPEGEL, SYNK, KVANT), unison upp till 7 röster med detune och stereo. |
+| **NAV** | Sinusmodulator som fasmodulerar A och B, plus B → A. |
+| **BRUS** | Brus med färg. |
+| **Filter 1 och 2** | LP 12/24, BP, HP, NOTCH, STEGE (fyrpolig, mättad), KAM (stämd) och FORMANT (vokaler). Serie eller parallellt. |
+| **DRIV** | RÖR, VIK, KROSS och LIKRIKT per röst. |
+| **Envelopes** | AMP, ENV 2 och ENV 3 (som kan loopa). |
+| **LFO 1 och 2** | 7 former, fri fart eller i takt, per röst eller följer låten. |
+| **STEGVERK** | 16 steg i takt med låten, rita med musen. |
+| **Sladdar** | 16 modulationer: 20 källor (envelopes, LFO, stegverk, anslag, tangent, modhjul, tryck, slump och 8 makron) till 27 mål. |
+| **Makron** | 8 makron som varje preset kopplar och döper. |
+| **Effekter** | CHORUS, DELAY (ping-pong med band), REVERB (åtta linjer), BREDD och master med limiter vid −0,3 dBFS. |
+| **Presets** | Runt 300 i 13 kategorier: BAS, SUB, SYRA, LEAD, STAB, PAD, PLOCK, KLANG, ATMO, SEKVENS, PERK, FX och RÖST. **SNURRA** slumpar fram nya ljud, **SPARA** lägger dina egna i Musik/Phunkshunz/TURBIN Presets. |
 
-### TÄRNINGAR
-- **Stora tärningen** uppe i mitten: blandar två ljud ur samma grupp till ett nytt.
-- **Vid varje panelrubrik** (OSC, FILTER, KUVERT, LFO och EFFEKT): slumpar bara den panelen.
-- Tärningarna har gränser: resonans, eko och rum kan aldrig gå så långt att det skriker eller skenar.
-- **ÅNGRA:** backar senaste slaget eller ljudbytet, upp till 30 steg.
+## Bygga själv
 
-### OSC
-- **VÅG A / VÅG B:** glider från såg till fyrkant.
-- **SKEV:** trycker ihop vågen så att den blir sned och nasal.
-- **OKTAV:** -2 till +1.
-- **OSC B, B TON och B FIN:** den andra oscillatorn. TON +7 ger en kvint. Lite FIN ger fetare, svävande ljud.
-- **SUB:** fyrkant en oktav under. **BRUS:** vitt brus.
-- **FM:** OSC B vrider tonhöjden på OSC A. Metalliskt och klockigt.
-- **VECK:** vågen viks när den slår i taket.
-- **BREDD:** sprider ackord i stereo.
-
-### FILTER
-- **Ladder 24:** fet och rund. **Acid 18:** 303-likt. **Mjuk 12:** öppnare.
-- **CUTOFF, RESONANS** och **ENV-MOD** (hur mycket filtret öppnas vid varje ton).
-- **TANGENT:** filtret följer tonhöjden. **DRIV IN:** mättnad in i filtret.
-- **ACCENT:** hur mycket hårda anslag (velocity 100 eller mer) sticker ut.
-
-### SPEL
-- **Poly:** ackord, åtta röster. **Mono:** en ton i taget. **Bunden:** överlappande toner glider utan ny attack, som på en 303.
-- **GLID:** hur lång tid tonen glider. **VOLYM:** ljudets volym.
-- **NIVÅ** och **SÄKERHETSVENTIL:** visar hur starkt det låter och när ventilen tar i. Ventilen gör att VALV aldrig kan skära sönder öronen.
-
-### KUVERT
-Övre raden (cyan) styr filtret, nedre raden (orange) styr volymen: ATTACK, DECAY, SUSTAIN och RELEASE.
-
-### LFO
-- **Form:** sinus, triangel, fyrkant eller slump.
-- **TAKT** på: följer Bitwigs tempo (välj 1/4, 1/8 och så vidare). Av: egen HASTIGHET.
-- **TILL FILTER, TILL TON** och **TILL VOLYM:** vart LFO:n går.
-- Modhjulet på keyboardet lägger till mer LFO på filtret.
-
-### EFFEKT
-- **DRIV:** mättnad på hela ljudet.
-- **EKO:** dub-eko i takt. EKO-ÅTER har tak, så det aldrig skenar. EKO-TON gör ekot mörkare eller ljusare.
-- **RUM** och **RUM-STORLEK:** rumsklang.
-
-## För utvecklare
-
-`tools/ValvTest.cpp` spelar alla ljud genom motorn, letar efter fel och mäter volymen. Volymerna i `src/Presets.h` kommer därifrån.
+```
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+cmake --build build --config Release
+```

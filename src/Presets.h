@@ -1,298 +1,376 @@
 #pragma once
 
-#include "ParamTable.h"
-#include <vector>
+// TURBIN – fabriksljuden. Runt 300 egna presets i 13 kategorier, byggda ur
+// handgjorda recept per kategori med frödstyrda variationer, så att varje ljud
+// är eget men alla låter genomarbetade. Varje preset kopplar sina 8 makron.
 
-// VALV: ljudbiblioteket. Sex grupper. Varje ljud är ändringar från grundläget.
-// Volymen (VOL) är uppmätt med tools/ValvTest så att alla låter ungefär lika starkt.
-namespace valv
+#include "Params.h"
+
+namespace tb
 {
 struct Preset
 {
-    juce::String group, name;
-    std::vector<std::pair<P, float>> values;
+    juce::String category, name;
+    std::vector<std::pair<juce::String, float>> values;
+    juce::String macroNames[kMacros];
 };
 
-inline const juce::StringArray& presetGroups()
+namespace presetgen
 {
-    static const juce::StringArray g { "BAS", "ACID", "STAB", "SYNTH", "YTA", "DJUP" };
-    return g;
-}
-
-inline juce::String groupInfo (const juce::String& group)
+struct PB
 {
-    if (group == "BAS")   return juce::String::fromUTF8 ("Tunga, rullande basar");
-    if (group == "ACID")  return juce::String::fromUTF8 ("303-syra med glid och accent");
-    if (group == "STAB")  return juce::String::fromUTF8 ("Korta ackord, dub och Detroit");
-    if (group == "SYNTH") return juce::String::fromUTF8 ("Leads, hoovers och signaler");
-    if (group == "YTA")   return juce::String::fromUTF8 ("Mattor och långa ytor");
-    if (group == "DJUP")  return juce::String::fromUTF8 ("Udda, feta och djupa ljud");
-    return {};
-}
-
-// Uppmätta volymer (dB), samma ordning som listan nedan. Fylls i av tools/ValvTest.
-inline const std::vector<float>& presetTrims()
-{
-    static const std::vector<float> t {
-        // VALV_TRIMS_BEGIN
-        -4.8f, // Armerad Sub
-        1.8f, // Betongbas
-        4.3f, // Våt Rulle
-        -3.3f, // Stålplåt
-        -3.5f, // Reese 94
-        -9.5f, // Dub Kaj
-        2.2f, // Gummiband
-        0.5f, // Kolvslag
-        -4.6f, // Grusbas
-        1.9f, // Mörkt Djup
-        -2.7f, // Pulsbas
-        1.1f, // Kvintbas
-        -1.9f, // Tunnelbana
-        0.9f, // Hamnkran
-        2.4f, // Silverlåda
-        -0.7f, // Sur Diesel
-        1.9f, // Fuktfläck
-        0.1f, // Rostig 303
-        -1.6f, // Klorgas
-        -3.0f, // Syrabad
-        -2.1f, // Natrium
-        -0.3f, // Tunn Plåt
-        2.2f, // Kokande
-        1.5f, // Mjölksyra
-        -1.7f, // Oxid
-        -3.9f, // Smält Bly
-        2.1f, // Vindlande
-        2.2f, // Ättika
-        -2.4f, // Dubstab Kaj 4
-        3.3f, // Chicago Kran
-        7.6f, // Minus Kyla
-        5.3f, // Kvintstab
-        -2.1f, // Ångstab
-        1.2f, // Detroit Svets
-        1.9f, // Rostkord
-        -1.0f, // Hamnstab
-        3.0f, // Plåtkord
-        -2.5f, // Ekokammare
-        8.0f, // Kort Ånga
-        -0.6f, // Källarklubb
-        -10.5f, // Hoover 92
-        0.5f, // Svetslåga
-        2.1f, // Signal
-        -3.6f, // Sirenen
-        -3.1f, // Lysrör
-        2.6f, // Morse
-        2.4f, // Radar
-        -2.6f, // Kylmaskin
-        -1.1f, // Ångvissla
-        -4.8f, // Transistor
-        -3.8f, // Neonskylt
-        4.3f, // Pendel
-        -2.6f, // Tom Lagerhall
-        -2.4f, // Dimma Över Kajen
-        -1.6f, // Kall Betong
-        -2.7f, // Nattskift
-        1.9f, // Ånghall
-        -5.1f, // Långt Eko
-        -3.8f, // Hallklang
-        -4.8f, // Froströk
-        -3.6f, // Undervatten
-        2.2f, // Gryning Docklands
-        3.5f, // Bubblor
-        -1.2f, // Wobbelbas
-        -3.6f, // FM Klocka
-        -2.1f, // Gruvgas
-        -0.3f, // Metallvägg
-        3.1f, // Kvicksilver
-        10.4f, // Tryckluft
-        -5.9f, // Djuphav
-        -6.2f, // Elverk
-        -0.6f, // Stämgaffel
-        -5.6f, // Ångpanna
-        -5.8f, // Svart Hål
-        -2.5f, // Spökbas
-        1.0f, // Skrotverk
-        // VALV_TRIMS_END
-    };
-    return t;
-}
-
-inline const std::vector<Preset>& factoryPresets()
-{
-    static const std::vector<Preset> list = []
+    Preset p;
+    int nextSlot = 0;
+    Rng r;
+    explicit PB (uint32_t seed) : r (seed) {}
+    void set (const juce::String& id, float v) { p.values.push_back ({ id, v }); }
+    float rnd (float lo, float hi) { return lo + (hi - lo) * r.uni(); }
+    int pick (std::initializer_list<int> c) { const int i = r.below ((int) c.size()); return *(c.begin() + i); }
+    void slot (int src, int dst, float amt)
     {
-        std::vector<Preset> l;
-        auto add = [&l] (const char* group, const char* name, std::vector<std::pair<P, float>> v)
-        { l.push_back ({ juce::String::fromUTF8 (group), juce::String::fromUTF8 (name), std::move (v) }); };
-
-        // Spelsätt: 0 Poly, 1 Mono, 2 Bunden. Filter: 0 Ladder 24, 1 Acid 18, 2 Mjuk 12.
-        // LFO-form: 0 Sinus, 1 Triangel, 2 Fyrkant, 3 Slump. Taktdel: 3 = 1/2, 4 = 1/4, 5 = 1/8, 6 = 1/16, 8 = 1/8 T.
-        // Eko-tid: 0 1/16, 1 1/8, 2 1/8 punkt, 3 1/4, 4 1/4 punkt, 7 3/16.
-
-        //======================================================================  BAS
-        add ("BAS", "Armerad Sub", { {Mode,1}, {OctA,-1}, {WaveA,0.9f}, {LevelB,0}, {Sub,0.6f}, {Cutoff,420}, {Reso,0.1f}, {FEnv,0.25f}, {FD,0.25f},
-                                     {AD,0.5f}, {AS,0.9f}, {AR,0.1f}, {Drive,0.15f}, {Spread,0} });
-        add ("BAS", "Betongbas",   { {Mode,1}, {OctA,-1}, {LevelB,0.5f}, {SemiB,-12}, {FineB,4}, {Sub,0.3f}, {Cutoff,300}, {Reso,0.35f}, {FEnv,0.55f},
-                                     {FD,0.18f}, {AS,0.85f}, {AR,0.08f}, {FDrive,0.5f}, {Glide,0.03f}, {Spread,0} });
-        add ("BAS", "Våt Rulle",   { {Mode,1}, {OctA,-1}, {LevelB,0.2f}, {Cutoff,260}, {Reso,0.45f}, {FEnv,0.6f}, {FD,0.12f}, {AD,0.16f}, {AS,0},
-                                     {AR,0.08f}, {Drive,0.2f}, {EkoMix,0.14f}, {EkoDiv,0}, {EkoFb,0.25f}, {EkoTone,0.35f}, {Spread,0} });
-        add ("BAS", "Stålplåt",    { {Mode,1}, {OctA,-1}, {WaveA,1}, {SkewA,0.4f}, {Fm,0.15f}, {LevelB,0.35f}, {Cutoff,700}, {Reso,0.3f}, {FEnv,0.35f},
-                                     {FD,0.2f}, {Fold,0.2f}, {AS,0.8f}, {AR,0.08f}, {Spread,0} });
-        add ("BAS", "Reese 94",    { {Mode,2}, {OctA,-1}, {LevelB,1}, {FineB,18}, {Sub,0.35f}, {Cutoff,900}, {Reso,0.2f}, {FEnv,0.1f}, {FD,0.4f},
-                                     {LfoSync,0}, {LfoRate,0.3f}, {LfoCut,0.25f}, {Glide,0.06f}, {AS,1}, {AR,0.12f}, {Drive,0.25f}, {Spread,0} });
-        add ("BAS", "Dub Kaj",     { {Mode,1}, {OctA,-1}, {WaveA,1}, {LevelB,0}, {Sub,0.7f}, {FMode,2}, {Cutoff,180}, {Reso,0.15f}, {FEnv,0.2f}, {FD,0.3f},
-                                     {AD,0.6f}, {AS,0.6f}, {AR,0.2f}, {EkoMix,0.25f}, {EkoFb,0.45f}, {EkoTone,0.3f}, {EkoDiv,2}, {RumMix,0.1f}, {Spread,0} });
-        add ("BAS", "Gummiband",   { {Mode,2}, {OctA,-1}, {FMode,1}, {LevelB,0.25f}, {Cutoff,350}, {Reso,0.55f}, {FEnv,0.5f}, {FD,0.22f}, {Glide,0.08f},
-                                     {AS,0.9f}, {AR,0.06f}, {Accent,0.5f}, {Spread,0} });
-        add ("BAS", "Kolvslag",    { {Mode,1}, {OctA,-1}, {LevelB,0.3f}, {SemiB,-12}, {Sub,0.4f}, {Cutoff,200}, {Reso,0.3f}, {FEnv,0.7f}, {FD,0.08f},
-                                     {AA,0.001f}, {AD,0.22f}, {AS,0}, {AR,0.1f}, {Drive,0.35f}, {Spread,0} });
-        add ("BAS", "Grusbas",     { {Mode,1}, {OctA,-1}, {Noise,0.15f}, {Fold,0.35f}, {LevelB,0.4f}, {FineB,-9}, {Cutoff,600}, {Reso,0.25f}, {FEnv,0.3f},
-                                     {FD,0.25f}, {FDrive,0.6f}, {Drive,0.45f}, {AS,0.85f}, {AR,0.1f}, {Spread,0} });
-        add ("BAS", "Mörkt Djup",  { {Mode,1}, {OctA,-2}, {WaveA,0.3f}, {Sub,0.5f}, {LevelB,0.3f}, {SemiB,12}, {Cutoff,220}, {FEnv,0.3f}, {FD,0.5f},
-                                     {AS,0.9f}, {AR,0.2f}, {LfoCut,0.1f}, {LfoDiv,3}, {Spread,0} });
-        add ("BAS", "Pulsbas",     { {Mode,1}, {OctA,-1}, {WaveA,1}, {SkewA,0.6f}, {LevelB,0}, {Sub,0.35f}, {Cutoff,800}, {Reso,0.2f}, {FEnv,0.3f},
-                                     {FD,0.15f}, {AS,0.8f}, {AR,0.08f}, {Spread,0} });
-        add ("BAS", "Kvintbas",    { {Mode,1}, {OctA,-1}, {LevelB,0.45f}, {SemiB,7}, {FineB,0}, {Cutoff,500}, {Reso,0.3f}, {FEnv,0.45f}, {FD,0.2f},
-                                     {AS,0.75f}, {AR,0.1f}, {Spread,0} });
-        add ("BAS", "Tunnelbana",  { {Mode,1}, {OctA,-1}, {Fm,0.35f}, {SemiB,12}, {LevelB,0.3f}, {WaveB,0.5f}, {Cutoff,900}, {Reso,0.2f}, {FEnv,0.3f},
-                                     {FD,0.3f}, {Drive,0.25f}, {AS,0.8f}, {AR,0.1f}, {Spread,0} });
-        add ("BAS", "Hamnkran",    { {Mode,2}, {OctA,-1}, {Glide,0.25f}, {LevelB,0.4f}, {FineB,9}, {Cutoff,600}, {Reso,0.35f}, {FEnv,0.3f}, {FD,0.3f},
-                                     {LfoWave,1}, {LfoDiv,5}, {LfoCut,0.3f}, {AS,1}, {AR,0.12f}, {Spread,0} });
-
-        //======================================================================  ACID
-        auto acid = [] (std::vector<std::pair<P, float>> extra)
+        if (nextSlot >= kSlots) return;
+        set (mid (nextSlot, "kalla"), (float) src); set (mid (nextSlot, "mal"), (float) dst); set (mid (nextSlot, "mangd"), amt);
+        ++nextSlot;
+    }
+    void macro (int m, const char* name, int dst, float amt, float startValue = 0.0f)
+    {
+        p.macroNames[m] = juce::String::fromUTF8 (name);
+        slot (SrcMakro1 + m, dst, amt);
+        set ("makro" + juce::String (m + 1), startValue);
+    }
+    void osc (int o, int table, float pos, float level, int oct = 0, int semi = 0, float fine = 0, int uni = 1, float det = 0.25f, float spread = 0.6f, int warp = 0, float warpAmt = 0)
+    {
+        set (oid (o, "tab"), (float) table); set (oid (o, "pos"), pos); set (oid (o, "niva"), level);
+        set (oid (o, "okt"), (float) oct); set (oid (o, "semi"), (float) semi); set (oid (o, "fin"), fine);
+        set (oid (o, "uni"), (float) uni); set (oid (o, "det"), det); set (oid (o, "sprid"), spread);
+        set (oid (o, "vrid"), (float) warp); set (oid (o, "vridm"), warpAmt);
+    }
+    void filt (int f, int type, float frek, float res, float env, float key = 0.5f)
+    {
+        set (fid (f, "typ"), (float) type); set (fid (f, "frek"), frek); set (fid (f, "res"), res); set (fid (f, "env"), env); set (fid (f, "key"), key);
+    }
+    void env (const char* e, float a, float d, float s, float rr)
+    {
+        set (juce::String (e) + "_a", a); set (juce::String (e) + "_d", d); set (juce::String (e) + "_s", s); set (juce::String (e) + "_r", rr);
+    }
+    void lfo (int l, int shape, float rate, int sync, bool retrig)
+    {
+        set (lfid (l, "form"), (float) shape); set (lfid (l, "hast"), rate); set (lfid (l, "synk"), (float) sync); set (lfid (l, "om"), retrig ? 1.0f : 0.0f);
+    }
+    void fx (float ch, float dl, float rv, int dlTime = 2, float fb = 0.35f, float size = 0.6f)
+    {
+        set ("ch_mix", ch); set ("dl_mix", dl); set ("rv_mix", rv); set ("dl_tid", (float) dlTime); set ("dl_aterk", fb); set ("rv_storlek", size);
+    }
+    void steps (std::initializer_list<float> v, int rate = 2, float glide = 0.1f)
+    {
+        int i = 0;
+        for (float x : v) { set ("steg_" + juce::String (i + 1), x); ++i; }
+        set ("steg_len", (float) i); set ("steg_takt", (float) rate); set ("steg_glid", glide);
+    }
+    void randomSteps (int len, float density, int rate = 2)
+    {
+        for (int i = 0; i < kSteps; ++i)
         {
-            std::vector<std::pair<P, float>> v { {Mode,2}, {OctA,-1}, {FMode,1}, {LevelB,0}, {Sub,0.1f}, {FKey,0.4f}, {FS,0}, {AA,0.001f},
-                                                 {AD,0.5f}, {AS,0.95f}, {AR,0.05f}, {Glide,0.06f}, {Spread,0}, {FR,0.08f} };
-            v.insert (v.end(), extra.begin(), extra.end());
-            return v;
-        };
-        add ("ACID", "Silverlåda", acid ({ {Cutoff,420}, {Reso,0.72f}, {FEnv,0.6f}, {FD,0.25f}, {Accent,0.7f}, {FDrive,0.35f} }));
-        add ("ACID", "Sur Diesel", acid ({ {Cutoff,330}, {Reso,0.65f}, {FEnv,0.7f}, {FD,0.18f}, {Accent,0.6f}, {FDrive,0.6f}, {Drive,0.35f} }));
-        add ("ACID", "Fuktfläck",  acid ({ {Cutoff,500}, {Reso,0.6f}, {FEnv,0.5f}, {FD,0.32f}, {Accent,0.5f}, {EkoMix,0.22f}, {EkoDiv,2}, {EkoFb,0.4f}, {EkoTone,0.4f} }));
-        add ("ACID", "Rostig 303", acid ({ {Cutoff,380}, {Reso,0.8f}, {FEnv,0.65f}, {FD,0.2f}, {Accent,0.8f}, {FDrive,0.45f}, {Drive,0.25f} }));
-        add ("ACID", "Klorgas",    acid ({ {Cutoff,700}, {Reso,0.7f}, {FEnv,0.45f}, {FD,0.15f}, {Accent,0.65f}, {Fold,0.2f}, {Drive,0.2f} }));
-        add ("ACID", "Syrabad",    acid ({ {Cutoff,300}, {Reso,0.78f}, {FEnv,0.75f}, {FD,0.35f}, {Accent,0.7f}, {Glide,0.1f}, {RumMix,0.12f} }));
-        add ("ACID", "Natrium",    acid ({ {WaveA,1}, {Cutoff,450}, {Reso,0.7f}, {FEnv,0.55f}, {FD,0.22f}, {Accent,0.6f}, {FDrive,0.3f} }));
-        add ("ACID", "Tunn Plåt",  acid ({ {WaveA,1}, {SkewA,0.35f}, {Cutoff,600}, {Reso,0.62f}, {FEnv,0.4f}, {FD,0.12f}, {Accent,0.55f}, {AS,0.6f}, {AD,0.25f} }));
-        add ("ACID", "Kokande",    acid ({ {Cutoff,350}, {Reso,0.75f}, {FEnv,0.6f}, {FD,0.28f}, {Accent,0.7f}, {LfoCut,0.25f}, {LfoDiv,6}, {LfoWave,3} }));
-        add ("ACID", "Mjölksyra",  acid ({ {FMode,0}, {Cutoff,280}, {Reso,0.68f}, {FEnv,0.65f}, {FD,0.3f}, {Accent,0.6f}, {Sub,0.3f} }));
-        add ("ACID", "Oxid",       acid ({ {Cutoff,400}, {Reso,0.74f}, {FEnv,0.55f}, {FD,0.2f}, {Accent,0.75f}, {FDrive,0.8f}, {Drive,0.5f}, {Noise,0.04f} }));
-        add ("ACID", "Smält Bly",  acid ({ {Cutoff,320}, {Reso,0.66f}, {FEnv,0.6f}, {FD,0.25f}, {Accent,0.6f}, {Fold,0.45f}, {Drive,0.2f} }));
-        add ("ACID", "Vindlande",  acid ({ {Cutoff,380}, {Reso,0.7f}, {FEnv,0.35f}, {FD,0.4f}, {Accent,0.5f}, {LfoCut,0.4f}, {LfoDiv,2}, {LfoWave,1}, {EkoMix,0.15f}, {EkoDiv,1} }));
-        add ("ACID", "Ättika",     acid ({ {Cutoff,520}, {Reso,0.82f}, {FEnv,0.5f}, {FD,0.14f}, {Accent,0.8f}, {Glide,0.04f}, {FDrive,0.2f} }));
+            float v = r.uni() < density ? rnd (0.2f, 1.0f) : rnd (-1.0f, -0.2f);
+            if (i % 4 == 0) v = std::max (v, 0.4f);
+            set ("steg_" + juce::String (i + 1), v);
+        }
+        set ("steg_len", (float) len); set ("steg_takt", (float) rate); set ("steg_glid", rnd (0.0f, 0.25f));
+    }
+};
 
-        //======================================================================  STAB
-        auto stab = [] (std::vector<std::pair<P, float>> extra)
-        {
-            std::vector<std::pair<P, float>> v { {Mode,0}, {AA,0.001f}, {AD,0.3f}, {AS,0}, {AR,0.25f}, {FS,0}, {Spread,0.5f}, {Sub,0} };
-            v.insert (v.end(), extra.begin(), extra.end());
-            return v;
-        };
-        add ("STAB", "Dubstab Kaj 4", stab ({ {LevelB,0.5f}, {SemiB,7}, {Cutoff,700}, {Reso,0.3f}, {FEnv,0.45f}, {FD,0.18f}, {FMode,2},
-                                             {EkoMix,0.35f}, {EkoDiv,2}, {EkoFb,0.5f}, {EkoTone,0.3f}, {RumMix,0.25f}, {RumSize,0.7f} }));
-        add ("STAB", "Chicago Kran",  stab ({ {WaveA,1}, {LevelB,0.5f}, {WaveB,1}, {SemiB,12}, {Cutoff,1200}, {Reso,0.25f}, {FEnv,0.4f}, {FD,0.15f}, {AD,0.2f} }));
-        add ("STAB", "Minus Kyla",    stab ({ {LevelB,0.4f}, {SemiB,3}, {Cutoff,1500}, {Reso,0.2f}, {FEnv,0.3f}, {FD,0.08f}, {AD,0.12f}, {AR,0.1f}, {EkoMix,0.2f}, {EkoDiv,7} }));
-        add ("STAB", "Kvintstab",     stab ({ {LevelB,0.6f}, {SemiB,7}, {FineB,4}, {Cutoff,900}, {Reso,0.35f}, {FEnv,0.5f}, {FD,0.2f}, {Drive,0.15f} }));
-        add ("STAB", "Ångstab",       stab ({ {LevelB,0.5f}, {SemiB,12}, {FineB,12}, {Noise,0.08f}, {Cutoff,800}, {Reso,0.3f}, {FEnv,0.55f}, {FD,0.25f}, {RumMix,0.3f} }));
-        add ("STAB", "Detroit Svets",  stab ({ {WaveA,0.5f}, {LevelB,0.6f}, {SemiB,10}, {Cutoff,1100}, {Reso,0.35f}, {FEnv,0.4f}, {FD,0.25f}, {AD,0.35f},
-                                             {EkoMix,0.2f}, {EkoDiv,1}, {RumMix,0.15f} }));
-        add ("STAB", "Rostkord",      stab ({ {LevelB,0.5f}, {SemiB,5}, {Fold,0.3f}, {Cutoff,1000}, {Reso,0.3f}, {FEnv,0.35f}, {FD,0.2f}, {Drive,0.3f} }));
-        add ("STAB", "Hamnstab",      stab ({ {LevelB,0.5f}, {SemiB,7}, {Cutoff,600}, {Reso,0.4f}, {FEnv,0.6f}, {FD,0.3f}, {AD,0.45f}, {AR,0.4f},
-                                             {EkoMix,0.3f}, {EkoDiv,4}, {EkoFb,0.45f}, {EkoTone,0.25f}, {RumMix,0.2f} }));
-        add ("STAB", "Plåtkord",      stab ({ {WaveA,1}, {SkewA,0.5f}, {LevelB,0.4f}, {WaveB,1}, {SemiB,3}, {Cutoff,1400}, {Reso,0.25f}, {FEnv,0.3f}, {FD,0.1f}, {AD,0.15f} }));
-        add ("STAB", "Ekokammare",    stab ({ {LevelB,0.5f}, {SemiB,7}, {Cutoff,800}, {Reso,0.3f}, {FEnv,0.4f}, {FD,0.2f}, {FMode,2},
-                                             {EkoMix,0.5f}, {EkoDiv,2}, {EkoFb,0.6f}, {EkoTone,0.2f}, {RumMix,0.35f}, {RumSize,0.8f} }));
-        add ("STAB", "Kort Ånga",     stab ({ {LevelB,0.3f}, {SemiB,12}, {Noise,0.12f}, {Cutoff,2000}, {Reso,0.2f}, {FEnv,0.25f}, {FD,0.05f}, {AD,0.08f}, {AR,0.08f} }));
-        add ("STAB", "Källarklubb",   stab ({ {LevelB,0.5f}, {SemiB,3}, {FineB,6}, {Cutoff,500}, {Reso,0.45f}, {FEnv,0.55f}, {FD,0.22f}, {FMode,1}, {Drive,0.2f}, {RumMix,0.2f} }));
-
-        //======================================================================  SYNTH
-        add ("SYNTH", "Hoover 92",   { {Mode,2}, {LevelB,1}, {SemiB,-12}, {FineB,22}, {Spread,0.9f}, {Cutoff,3000}, {Reso,0.15f}, {FEnv,0.1f}, {Glide,0.18f},
-                                      {AS,1}, {AR,0.3f}, {LfoPitch,0.3f}, {LfoSync,0}, {LfoRate,5.5f}, {Drive,0.3f}, {RumMix,0.15f} });
-        add ("SYNTH", "Svetslåga",   { {Mode,1}, {WaveA,0.2f}, {LevelB,0.5f}, {FineB,10}, {Cutoff,2200}, {Reso,0.35f}, {FEnv,0.3f}, {FD,0.3f}, {Glide,0.04f},
-                                      {AS,0.8f}, {AR,0.2f}, {Drive,0.2f}, {EkoMix,0.2f}, {EkoDiv,2} });
-        add ("SYNTH", "Signal",      { {Mode,0}, {WaveA,1}, {LevelB,0.3f}, {WaveB,1}, {SemiB,12}, {Cutoff,1800}, {Reso,0.2f}, {FEnv,0.35f}, {FD,0.15f},
-                                      {AD,0.25f}, {AS,0}, {AR,0.2f}, {EkoMix,0.3f}, {EkoDiv,2}, {EkoFb,0.45f} });
-        add ("SYNTH", "Sirenen",     { {Mode,1}, {WaveA,0.5f}, {LevelB,0}, {Cutoff,2500}, {Reso,0.2f}, {FEnv,0}, {AS,1}, {AR,0.4f},
-                                      {LfoWave,1}, {LfoSync,0}, {LfoRate,0.4f}, {LfoPitch,5}, {RumMix,0.25f}, {EkoMix,0.2f} });
-        add ("SYNTH", "Lysrör",      { {Mode,0}, {LevelB,0.6f}, {FineB,14}, {Spread,0.7f}, {Cutoff,1600}, {Reso,0.2f}, {FEnv,0.2f}, {FD,0.6f}, {FS,0.3f},
-                                      {AA,0.01f}, {AS,0.7f}, {AR,0.4f}, {LfoAmp,0.25f}, {LfoDiv,6}, {LfoWave,2}, {RumMix,0.2f} });
-        add ("SYNTH", "Morse",       { {Mode,0}, {WaveA,1}, {LevelB,0}, {Sub,0}, {Cutoff,2400}, {Reso,0.15f}, {FEnv,0.2f}, {FD,0.05f}, {AD,0.09f}, {AS,0},
-                                      {AR,0.06f}, {EkoMix,0.35f}, {EkoDiv,7}, {EkoFb,0.5f}, {EkoTone,0.6f} });
-        add ("SYNTH", "Radar",       { {Mode,0}, {LevelB,0.4f}, {SemiB,7}, {Cutoff,900}, {Reso,0.55f}, {FEnv,0.2f}, {FD,0.2f}, {AS,0.7f}, {AR,0.3f},
-                                      {LfoWave,3}, {LfoDiv,6}, {LfoCut,0.45f}, {EkoMix,0.2f}, {EkoDiv,1} });
-        add ("SYNTH", "Kylmaskin",   { {Mode,0}, {Fm,0.45f}, {LevelB,0.2f}, {SemiB,19}, {WaveB,0.5f}, {Cutoff,2600}, {Reso,0.15f}, {FEnv,0.25f}, {FD,0.25f},
-                                      {AD,0.6f}, {AS,0.2f}, {AR,0.5f}, {RumMix,0.2f} });
-        add ("SYNTH", "Ångvissla",   { {Mode,1}, {WaveA,0.5f}, {LevelB,0}, {Sub,0}, {FMode,2}, {Cutoff,1400}, {Reso,0.3f}, {FEnv,0}, {FKey,0.8f}, {Glide,0.12f},
-                                      {AA,0.06f}, {AS,1}, {AR,0.3f}, {LfoPitch,0.15f}, {LfoSync,0}, {LfoRate,5}, {Noise,0.05f}, {RumMix,0.25f} });
-        add ("SYNTH", "Transistor",  { {Mode,1}, {WaveA,1}, {SkewA,0.25f}, {LevelB,0.5f}, {WaveB,1}, {SemiB,-12}, {Cutoff,1300}, {Reso,0.4f}, {FEnv,0.4f},
-                                      {FD,0.2f}, {AS,0.8f}, {AR,0.1f}, {Glide,0.05f}, {Drive,0.35f} });
-        add ("SYNTH", "Neonskylt",   { {Mode,0}, {LevelB,0.7f}, {FineB,9}, {Spread,0.8f}, {Cutoff,2000}, {Reso,0.25f}, {FEnv,0.3f}, {FD,0.4f}, {FS,0.4f},
-                                      {AS,0.8f}, {AR,0.35f}, {EkoMix,0.25f}, {EkoDiv,2}, {RumMix,0.2f} });
-        add ("SYNTH", "Pendel",      { {Mode,0}, {WaveA,0.6f}, {LevelB,0.4f}, {SemiB,12}, {Cutoff,1000}, {Reso,0.45f}, {FEnv,0.3f}, {FD,0.3f}, {AS,0.6f},
-                                      {AR,0.3f}, {LfoWave,0}, {LfoDiv,2}, {LfoCut,0.5f}, {EkoMix,0.2f}, {EkoDiv,3} });
-
-        //======================================================================  YTA
-        auto yta = [] (std::vector<std::pair<P, float>> extra)
-        {
-            std::vector<std::pair<P, float>> v { {Mode,0}, {LevelB,0.6f}, {FineB,10}, {Spread,0.85f}, {Sub,0}, {AA,0.6f}, {AD,1.5f}, {AS,0.8f},
-                                                 {AR,1.8f}, {FA,0.8f}, {FD,2.0f}, {FS,0.5f}, {FR,1.5f}, {FEnv,0.25f}, {RumMix,0.4f}, {RumSize,0.75f} };
-            v.insert (v.end(), extra.begin(), extra.end());
-            return v;
-        };
-        add ("YTA", "Tom Lagerhall",   yta ({ {Cutoff,1200}, {Reso,0.2f} }));
-        add ("YTA", "Dimma Över Kajen",yta ({ {Cutoff,800}, {Reso,0.25f}, {Noise,0.06f}, {LfoCut,0.15f}, {LfoDiv,1}, {EkoMix,0.2f}, {EkoDiv,4}, {EkoTone,0.3f} }));
-        add ("YTA", "Kall Betong",     yta ({ {WaveA,0.6f}, {WaveB,0.6f}, {Cutoff,1600}, {Reso,0.15f}, {RumSize,0.9f} }));
-        add ("YTA", "Nattskift",       yta ({ {SemiB,7}, {Cutoff,900}, {Reso,0.3f}, {LfoCut,0.2f}, {LfoDiv,0}, {LfoWave,1} }));
-        add ("YTA", "Ånghall",         yta ({ {Noise,0.12f}, {Cutoff,700}, {Reso,0.35f}, {AA,1.2f}, {AR,2.5f}, {RumMix,0.5f} }));
-        add ("YTA", "Långt Eko",       yta ({ {Cutoff,1100}, {Reso,0.2f}, {AA,0.3f}, {EkoMix,0.35f}, {EkoDiv,4}, {EkoFb,0.55f}, {EkoTone,0.3f} }));
-        add ("YTA", "Hallklang",       yta ({ {SemiB,12}, {LevelB,0.4f}, {Cutoff,2200}, {Reso,0.15f}, {RumMix,0.55f}, {RumSize,0.95f} }));
-        add ("YTA", "Froströk",        yta ({ {WaveA,1}, {SkewA,0.3f}, {WaveB,1}, {Cutoff,1400}, {Reso,0.2f}, {LfoAmp,0.15f}, {LfoDiv,5}, {LfoWave,0} }));
-        add ("YTA", "Undervatten",     yta ({ {FMode,2}, {Cutoff,500}, {Reso,0.4f}, {LfoCut,0.3f}, {LfoDiv,1}, {LfoWave,0}, {EkoMix,0.15f} }));
-        add ("YTA", "Gryning Docklands",yta ({ {SemiB,5}, {Cutoff,1500}, {Reso,0.2f}, {FEnv,0.4f}, {FD,3.5f}, {AA,1.5f}, {AR,3.0f} }));
-
-        //======================================================================  DJUP
-        add ("DJUP", "Bubblor",      { {Mode,0}, {LevelB,0}, {Sub,0}, {WaveA,0.4f}, {Cutoff,600}, {Reso,0.7f}, {FEnv,0.1f}, {AS,0.8f}, {AR,0.3f},
-                                      {LfoWave,3}, {LfoDiv,6}, {LfoCut,0.6f}, {EkoMix,0.25f}, {EkoDiv,2}, {RumMix,0.2f} });
-        add ("DJUP", "Wobbelbas",    { {Mode,1}, {OctA,-1}, {LevelB,0.5f}, {FineB,12}, {Sub,0.4f}, {Cutoff,250}, {Reso,0.45f}, {FEnv,0}, {AS,1}, {AR,0.1f},
-                                      {LfoWave,0}, {LfoDiv,5}, {LfoCut,0.6f}, {Drive,0.3f}, {Spread,0} });
-        add ("DJUP", "FM Klocka",    { {Mode,0}, {Fm,0.7f}, {LevelB,0.15f}, {SemiB,19}, {Sub,0}, {FMode,2}, {Cutoff,4000}, {Reso,0}, {FEnv,0},
-                                      {AD,1.2f}, {AS,0}, {AR,1.0f}, {RumMix,0.3f}, {EkoMix,0.15f} });
-        add ("DJUP", "Gruvgas",      { {Mode,0}, {LevelB,0}, {Sub,0}, {Noise,0.8f}, {WaveA,0}, {Cutoff,500}, {Reso,0.75f}, {FKey,1}, {FEnv,0.2f}, {FD,0.5f},
-                                      {AA,0.05f}, {AS,0.6f}, {AR,0.6f}, {RumMix,0.3f} });
-        add ("DJUP", "Metallvägg",   { {Mode,0}, {Fm,0.5f}, {Fold,0.6f}, {LevelB,0.3f}, {SemiB,13}, {Cutoff,1500}, {Reso,0.3f}, {FEnv,0.4f}, {FD,0.2f},
-                                      {AD,0.4f}, {AS,0.1f}, {AR,0.3f}, {Drive,0.3f} });
-        add ("DJUP", "Kvicksilver",  { {Mode,2}, {OctA,-1}, {WaveA,0.5f}, {LevelB,0.5f}, {SemiB,12}, {Glide,0.4f}, {Cutoff,700}, {Reso,0.5f}, {FEnv,0.3f},
-                                      {FD,0.5f}, {AS,1}, {AR,0.2f}, {LfoCut,0.2f}, {LfoDiv,3}, {Spread,0} });
-        add ("DJUP", "Tryckluft",    { {Mode,0}, {LevelB,0}, {Sub,0}, {WaveA,0}, {Noise,1}, {Cutoff,3000}, {Reso,0.3f}, {FEnv,-0.4f}, {FD,0.15f},
-                                      {AD,0.15f}, {AS,0}, {AR,0.1f}, {EkoMix,0.25f}, {EkoDiv,0} });
-        add ("DJUP", "Djuphav",      { {Mode,1}, {OctA,-2}, {WaveA,0.6f}, {Sub,0.6f}, {LevelB,0.2f}, {FMode,2}, {Cutoff,160}, {Reso,0.2f}, {FEnv,0.15f},
-                                      {AS,1}, {AR,0.5f}, {LfoAmp,0.4f}, {LfoDiv,4}, {RumMix,0.2f}, {Spread,0} });
-        add ("DJUP", "Elverk",       { {Mode,1}, {OctA,-1}, {WaveA,1}, {Fm,0.3f}, {LevelB,0.3f}, {WaveB,1}, {SemiB,1}, {Cutoff,1200}, {Reso,0.3f},
-                                      {FEnv,0.2f}, {AS,1}, {AR,0.1f}, {Drive,0.5f}, {Spread,0} });
-        add ("DJUP", "Stämgaffel",   { {Mode,0}, {Fm,0.25f}, {SemiB,24}, {LevelB,0.1f}, {WaveA,0.5f}, {Sub,0}, {FMode,2}, {Cutoff,2500}, {Reso,0}, {FEnv,0},
-                                      {AD,2.5f}, {AS,0}, {AR,2.0f}, {RumMix,0.25f} });
-        add ("DJUP", "Ångpanna",     { {Mode,0}, {Noise,0.3f}, {LevelB,0.5f}, {FineB,25}, {Cutoff,400}, {Reso,0.6f}, {FEnv,0.5f}, {FA,0.8f}, {FD,1.5f},
-                                      {AA,0.4f}, {AS,0.8f}, {AR,1.2f}, {RumMix,0.35f}, {Drive,0.2f} });
-        add ("DJUP", "Svart Hål",    { {Mode,1}, {OctA,-2}, {LevelB,0.5f}, {FineB,-15}, {Sub,0.5f}, {Cutoff,300}, {Reso,0.3f}, {FEnv,0.2f}, {AS,1}, {AR,0.6f},
-                                      {LfoPitch,0.5f}, {LfoDiv,1}, {LfoWave,0}, {RumMix,0.2f}, {Spread,0} });
-        add ("DJUP", "Spökbas",      { {Mode,2}, {OctA,-1}, {Glide,0.5f}, {WaveA,0.3f}, {LevelB,0.3f}, {SemiB,-12}, {Cutoff,450}, {Reso,0.6f}, {FEnv,0.2f},
-                                      {AS,1}, {AR,0.3f}, {EkoMix,0.2f}, {EkoDiv,4}, {RumMix,0.15f}, {Spread,0} });
-        add ("DJUP", "Skrotverk",    { {Mode,0}, {Fold,0.8f}, {Noise,0.1f}, {LevelB,0.4f}, {SemiB,-5}, {Cutoff,900}, {Reso,0.4f}, {FEnv,0.5f}, {FD,0.1f},
-                                      {AD,0.2f}, {AS,0}, {AR,0.15f}, {Drive,0.4f}, {EkoMix,0.2f}, {EkoDiv,7} });
-        return l;
-    }();
-    return list;
-}
-
-// Ett presets alla värden: grundläget + ändringarna + uppmätt volym.
-inline std::array<float, NumParams> presetValues (int index)
+inline juce::String makeName (const char* const* a, int na, const char* const* b, int nb, int i, uint32_t salt)
 {
-    auto v = defaultValues();
-    const auto& list = factoryPresets();
-    if (! juce::isPositiveAndBelow (index, (int) list.size())) return v;
-    for (const auto& [k, val] : list[(size_t) index].values) v[(size_t) k] = val;
-    const auto& trims = presetTrims();
-    if (juce::isPositiveAndBelow (index, (int) trims.size())) v[Vol] = juce::jlimit (-24.0f, 12.0f, v[Vol] + trims[(size_t) index]);
-    return v;
+    const int x = (int) (hash32 ((uint32_t) i * 7919u + salt) % (uint32_t) na);
+    const int y = (int) ((hash32 ((uint32_t) i * 104729u + salt * 3u) + (uint32_t) i) % (uint32_t) nb);
+    return juce::String::fromUTF8 (a[x]) + " " + juce::String::fromUTF8 (b[y]);
 }
-} // namespace valv
+
+// ord i industri- och väderserien
+static const char* kAdj[] = { "Tung", "Våt", "Kall", "Rostig", "Svart", "Djup", "Smord", "Het", "Grå", "Blank", "Sliten", "Rå", "Tät", "Mörk", "Ljus",
+                              "Snabb", "Lång", "Kort", "Bred", "Smal", "Mjuk", "Hård", "Sjuk", "Fet", "Trött", "Vaken", "Nattlig", "Isig", "Ångande", "Dammig" };
+static const char* kNoun[] = { "Turbin", "Kolv", "Ventil", "Smedja", "Kedja", "Valsverk", "Ånga", "Vägg", "Golv", "Hall", "Rör", "Nit", "Bult", "Lager",
+                               "Drivaxel", "Remskiva", "Press", "Svets", "Gnista", "Spole", "Kondensor", "Kompressor", "Fläkt", "Kran", "Dimma",
+                               "Puls", "Signal", "Kärna", "Hamn", "Kaj", "Dykare", "Skrov", "Propeller", "Fyr", "Tunnel", "Schakt" };
+
+inline void basBase (PB& b)
+{
+    b.set ("rostlage", (float) b.pick ({ 0, 1, 2, 2 })); b.set ("glid", b.rnd (0.0f, 0.12f)); b.set ("poly", 8);
+    b.env ("amp", 0.002f, b.rnd (0.3f, 1.2f), b.rnd (0.6f, 1.0f), b.rnd (0.05f, 0.18f));
+    b.set ("master", -3.0f);
+}
+
+inline void build (std::vector<Preset>& out)
+{
+    auto add = [&] (PB& b, const char* cat, const juce::String& name) { b.p.category = juce::String::fromUTF8 (cat); b.p.name = name; out.push_back (b.p); };
+
+    // ------------------------------------------------ INIT
+    { PB b (1); b.osc (0, 1, 0.0f, 0.8f); b.filt (0, FLp24, 0.75f, 0.1f, 0.0f); b.macro (0, "FILTER", DstF1Cut, 0.6f); add (b, "INIT", "Ren Turbin"); }
+
+    // ------------------------------------------------ BAS (40)
+    for (int i = 0; i < 40; ++i)
+    {
+        PB b (hashMix (0xba5, (uint32_t) i));
+        basBase (b);
+        const int tab = b.pick ({ 1, 1, 2, 22, 10, 17, 16, 0 });
+        b.osc (0, tab, b.rnd (0.0f, 0.6f), 0.8f, 0, 0, 0, b.r.chance (0.3f) ? 2 : 1, b.rnd (0.05f, 0.18f), 0.3f, b.r.chance (0.25f) ? WarpBoj : 0, b.rnd (0.1f, 0.5f));
+        b.osc (1, 17, 0.0f, b.rnd (0.3f, 0.6f), -1);                       // sub en oktav ner
+        b.filt (0, b.pick ({ FLp24, FLp24, FStege, FLp12 }), b.rnd (0.32f, 0.52f), b.rnd (0.1f, 0.45f), b.rnd (0.25f, 0.6f), 0.4f);
+        b.env ("e2", 0.001f, b.rnd (0.08f, 0.35f), b.rnd (0.0f, 0.15f), 0.1f);
+        b.set ("driv_typ", (float) b.pick ({ DrRor, DrRor, DrVik, DrKross })); b.set ("driv", b.rnd (0.15f, 0.5f));
+        b.macro (0, "FILTER", DstF1Cut, 0.55f);
+        b.macro (1, "TON", DstAPos, 0.6f);
+        b.macro (2, "DRIV", DstDriv, 0.5f);
+        b.macro (3, "RESONANS", DstF1Res, 0.5f);
+        b.macro (4, "SUB", DstBNiva, 0.5f);
+        b.macro (5, "VRID", DstAVrid, 0.7f);
+        b.macro (6, "PUMP", DstVolym, -0.5f);
+        b.macro (7, "RUM", DstReverb, 0.3f);
+        b.slot (SrcVel, DstF1Cut, 0.2f);
+        b.lfo (0, LSagNed, 2.0f, 7, false);
+        add (b, "BAS", makeName (kAdj, 30, kNoun, 36, i, 1));
+    }
+    // ------------------------------------------------ SUB (12)
+    for (int i = 0; i < 12; ++i)
+    {
+        PB b (hashMix (0x5b, (uint32_t) i));
+        basBase (b);
+        b.osc (0, b.pick ({ 17, 3, 19 }), b.rnd (0.0f, 0.25f), 0.85f);
+        b.filt (0, FLp12, b.rnd (0.45f, 0.6f), 0.05f, b.rnd (0.0f, 0.2f), 0.3f);
+        b.env ("e2", 0.001f, 0.12f, 0.0f, 0.1f);
+        b.set ("driv_typ", (float) DrRor); b.set ("driv", b.rnd (0.05f, 0.3f));
+        b.macro (0, "VÄRME", DstDriv, 0.5f); b.macro (1, "ÖVERTON", DstAPos, 0.5f); b.macro (2, "KLICK", DstF1Cut, 0.4f); b.macro (3, "BÖJ", DstAVrid, 0.6f);
+        b.set ("a_vrid", (float) WarpBoj);
+        add (b, "SUB", makeName (kAdj, 30, kNoun, 36, i, 2));
+    }
+    // ------------------------------------------------ SYRA (24)
+    for (int i = 0; i < 24; ++i)
+    {
+        PB b (hashMix (0xac1d, (uint32_t) i));
+        b.set ("rostlage", 2.0f); b.set ("glid", b.rnd (0.08f, 0.2f)); b.set ("master", -4.0f);
+        const bool square = b.r.chance (0.4f);
+        b.osc (0, b.r.chance (0.5f) ? 22 : 1, square ? 1.0f : b.rnd (0.0f, 0.4f), 0.8f);
+        b.filt (0, FStege, b.rnd (0.28f, 0.42f), b.rnd (0.72f, 0.9f), b.rnd (0.45f, 0.75f), 0.5f);
+        b.env ("amp", 0.002f, 0.3f, 0.85f, 0.06f);
+        b.env ("e2", 0.001f, b.rnd (0.15f, 0.35f), 0.0f, 0.1f);
+        b.set ("driv_typ", (float) b.pick ({ DrRor, DrRor, DrVik })); b.set ("driv", b.rnd (0.25f, 0.55f));
+        b.slot (SrcVel, DstF1Cut, b.rnd (0.15f, 0.3f));             // accent
+        if (b.r.chance (0.5f)) { b.randomSteps (16, 0.4f); b.slot (SrcSteg, DstF1Cut, b.rnd (0.15f, 0.35f)); }
+        b.macro (0, "CUTOFF", DstF1Cut, 0.6f);
+        b.macro (1, "RESONANS", DstF1Res, 0.3f);
+        b.macro (2, "DRIV", DstDriv, 0.5f);
+        b.macro (3, "FYRKANT", DstAPos, 0.9f);
+        b.macro (4, "DELAY", DstDelay, 0.5f);
+        b.macro (5, "STEGVERK", DstF1Cut, 0.0f);
+        b.slot (SrcSteg, DstF1Cut, 0.0f);
+        b.macro (6, "RUM", DstReverb, 0.35f);
+        b.macro (7, "SKRIK", DstF1Res, 0.15f);
+        b.fx (0.0f, b.rnd (0.0f, 0.15f), 0.05f, 2, 0.45f);
+        add (b, "SYRA", makeName (kAdj, 30, kNoun, 36, i, 3));
+    }
+    // ------------------------------------------------ LEAD (28)
+    for (int i = 0; i < 28; ++i)
+    {
+        PB b (hashMix (0x1ead, (uint32_t) i));
+        b.set ("rostlage", (float) b.pick ({ 0, 2, 2 })); b.set ("glid", b.rnd (0.0f, 0.15f)); b.set ("master", -6.0f);
+        const int uni = b.pick ({ 3, 5, 7 });
+        b.osc (0, b.pick ({ 0, 1, 14, 7, 10, 6 }), b.rnd (0.1f, 0.7f), 0.75f, 0, 0, 0, uni, b.rnd (0.15f, 0.4f), 0.8f, b.pick ({ 0, 0, WarpSynk, WarpBoj }), b.rnd (0.1f, 0.5f));
+        b.osc (1, b.pick ({ 1, 2, 10, 18 }), b.rnd (0.0f, 0.6f), b.rnd (0.3f, 0.6f), b.pick ({ 0, 1, -1 }), b.pick ({ 0, 0, 7, 12 }), b.rnd (-8.0f, 8.0f), 3, 0.2f, 0.7f);
+        b.filt (0, FLp24, b.rnd (0.55f, 0.75f), b.rnd (0.15f, 0.4f), b.rnd (0.1f, 0.4f));
+        b.env ("amp", 0.005f, 0.8f, 0.85f, b.rnd (0.2f, 0.5f));
+        b.env ("e2", 0.002f, b.rnd (0.3f, 0.8f), 0.3f, 0.4f);
+        b.lfo (0, LSinus, b.rnd (0.2f, 1.5f), 0, false);
+        b.slot (SrcLfo1, DstAPos, b.rnd (0.05f, 0.2f));
+        b.slot (SrcModhjul, DstATon, 0.0f);
+        b.lfo (1, LTriangel, 5.5f, 0, true); b.slot (SrcModhjul, DstTonhojd, 0.02f);
+        b.macro (0, "FILTER", DstF1Cut, 0.5f); b.macro (1, "RÖRELSE", DstAPos, 0.5f); b.macro (2, "BREDD", DstDetune, 0.4f); b.macro (3, "SYNK", DstAVrid, 0.6f);
+        b.macro (4, "FM", DstNavMangd, 0.8f); b.set ("nav_a", b.rnd (0.0f, 0.25f)); b.set ("nav_kvot", (float) b.pick ({ 1, 2, 3 }));
+        b.macro (5, "DRIV", DstDriv, 0.5f); b.macro (6, "DELAY", DstDelay, 0.4f); b.macro (7, "RUM", DstReverb, 0.4f);
+        b.fx (b.rnd (0.0f, 0.3f), b.rnd (0.1f, 0.3f), b.rnd (0.1f, 0.25f), b.pick ({ 2, 3, 6 }), 0.4f, 0.6f);
+        add (b, "LEAD", makeName (kAdj, 30, kNoun, 36, i, 4));
+    }
+    // ------------------------------------------------ STAB (32)
+    for (int i = 0; i < 32; ++i)
+    {
+        PB b (hashMix (0x57ab, (uint32_t) i));
+        b.set ("rostlage", 0.0f); b.set ("master", -6.0f);
+        b.osc (0, b.pick ({ 10, 5, 2, 1, 16, 4 }), b.rnd (0.0f, 0.6f), 0.75f, 0, 0, 0, b.pick ({ 1, 3 }), 0.15f, 0.5f);
+        b.osc (1, b.pick ({ 5, 1, 11 }), b.rnd (0.0f, 0.5f), b.rnd (0.2f, 0.5f), 0, b.pick ({ 0, 7, 12, 3 }));
+        b.filt (0, b.pick ({ FLp24, FLp12, FBp, FStege }), b.rnd (0.35f, 0.55f), b.rnd (0.2f, 0.6f), b.rnd (0.3f, 0.6f));
+        b.env ("amp", 0.001f, b.rnd (0.15f, 0.45f), 0.0f, b.rnd (0.1f, 0.3f));
+        b.env ("e2", 0.001f, b.rnd (0.1f, 0.3f), 0.0f, 0.2f);
+        b.macro (0, "FILTER", DstF1Cut, 0.5f); b.macro (1, "TON", DstAPos, 0.6f); b.macro (2, "EKO", DstDelay, 0.5f); b.macro (3, "RUM", DstReverb, 0.5f);
+        b.macro (4, "RESONANS", DstF1Res, 0.4f); b.macro (5, "DRIV", DstDriv, 0.5f); b.macro (6, "KÖR", DstChorus, 0.5f); b.macro (7, "LÄNGD", DstVolym, 0.0f);
+        b.fx (b.rnd (0.1f, 0.4f), b.rnd (0.2f, 0.4f), b.rnd (0.2f, 0.4f), b.pick ({ 2, 2, 4, 1 }), b.rnd (0.4f, 0.65f), 0.7f);
+        b.set ("dl_ton", b.rnd (0.3f, 0.55f));
+        add (b, "STAB", makeName (kAdj, 30, kNoun, 36, i, 5));
+    }
+    // ------------------------------------------------ PAD (32)
+    for (int i = 0; i < 32; ++i)
+    {
+        PB b (hashMix (0x9ad, (uint32_t) i));
+        b.set ("master", -8.0f); b.set ("poly", 12);
+        b.osc (0, b.pick ({ 23, 4, 11, 0, 14, 15 }), b.rnd (0.1f, 0.6f), 0.7f, 0, 0, 0, b.pick ({ 5, 7 }), b.rnd (0.2f, 0.4f), 0.95f);
+        b.osc (1, b.pick ({ 23, 5, 0, 12 }), b.rnd (0.0f, 0.7f), b.rnd (0.3f, 0.6f), b.pick ({ 0, 1, -1 }), b.pick ({ 0, 7, 0 }), b.rnd (-6, 6), 5, 0.3f, 0.9f);
+        b.filt (0, FLp24, b.rnd (0.5f, 0.68f), b.rnd (0.05f, 0.25f), b.rnd (0.05f, 0.25f));
+        b.env ("amp", b.rnd (0.4f, 2.0f), 1.5f, 0.85f, b.rnd (1.5f, 4.0f));
+        b.env ("e2", b.rnd (0.8f, 2.5f), 2.0f, 0.5f, 2.0f);
+        b.lfo (0, LSinus, b.rnd (0.05f, 0.25f), 0, false); b.lfo (1, LMjuk, b.rnd (0.1f, 0.4f), 0, false);
+        b.slot (SrcLfo1, DstAPos, b.rnd (0.15f, 0.35f)); b.slot (SrcLfo2, DstBPos, b.rnd (0.1f, 0.3f)); b.slot (SrcLfo2, DstF1Cut, 0.08f);
+        b.macro (0, "LJUS", DstF1Cut, 0.5f); b.macro (1, "RÖRELSE", DstAPos, 0.5f); b.macro (2, "BREDD", DstDetune, 0.4f); b.macro (3, "RUM", DstReverb, 0.4f);
+        b.macro (4, "SKIMMER", DstBNiva, 0.4f); b.macro (5, "BRUS", DstBrus, 0.3f); b.macro (6, "KÖR", DstChorus, 0.5f); b.macro (7, "MÖRKER", DstF1Res, 0.3f);
+        b.fx (b.rnd (0.3f, 0.6f), b.rnd (0.0f, 0.2f), b.rnd (0.35f, 0.6f), 4, 0.5f, b.rnd (0.7f, 0.95f));
+        add (b, "PAD", makeName (kAdj, 30, kNoun, 36, i, 6));
+    }
+    // ------------------------------------------------ PLOCK (20)
+    for (int i = 0; i < 20; ++i)
+    {
+        PB b (hashMix (0x9100, (uint32_t) i));
+        b.set ("master", -6.0f);
+        b.osc (0, b.pick ({ 11, 8, 1, 9, 2 }), b.rnd (0.1f, 0.6f), 0.8f, 0, 0, 0, b.pick ({ 1, 2 }), 0.1f, 0.5f);
+        b.osc (1, b.pick ({ 11, 17 }), b.rnd (0.0f, 0.5f), b.rnd (0.0f, 0.4f), 1);
+        b.filt (0, FLp24, b.rnd (0.3f, 0.5f), b.rnd (0.1f, 0.4f), b.rnd (0.45f, 0.75f));
+        b.env ("amp", 0.001f, b.rnd (0.18f, 0.5f), 0.0f, b.rnd (0.15f, 0.4f));
+        b.env ("e2", 0.001f, b.rnd (0.08f, 0.25f), 0.0f, 0.2f);
+        b.macro (0, "FILTER", DstF1Cut, 0.5f); b.macro (1, "TON", DstAPos, 0.5f); b.macro (2, "EKO", DstDelay, 0.5f); b.macro (3, "RUM", DstReverb, 0.4f);
+        b.macro (4, "FM", DstNavMangd, 0.6f); b.set ("nav_a", b.rnd (0.0f, 0.3f)); b.set ("nav_kvot", (float) b.pick ({ 2, 3, 4 }));
+        b.fx (0.1f, b.rnd (0.15f, 0.35f), b.rnd (0.15f, 0.3f), b.pick ({ 2, 5 }), 0.45f, 0.6f);
+        add (b, "PLOCK", makeName (kAdj, 30, kNoun, 36, i, 7));
+    }
+    // ------------------------------------------------ KLANG (16)
+    for (int i = 0; i < 16; ++i)
+    {
+        PB b (hashMix (0xc1a, (uint32_t) i));
+        b.set ("master", -7.0f);
+        b.osc (0, b.pick ({ 8, 9, 11, 3 }), b.rnd (0.1f, 0.5f), 0.75f);
+        b.osc (1, b.pick ({ 11, 17, 3 }), b.rnd (0.0f, 0.3f), b.rnd (0.2f, 0.5f), b.pick ({ 1, 2 }));
+        b.set ("nav_kvot", (float) b.pick ({ 2, 3, 4, 7 })); b.set ("nav_a", b.rnd (0.2f, 0.5f));
+        b.filt (0, FLp12, b.rnd (0.6f, 0.85f), 0.1f, b.rnd (0.0f, 0.3f));
+        b.env ("amp", 0.002f, b.rnd (0.8f, 2.5f), b.rnd (0.0f, 0.3f), b.rnd (0.6f, 1.5f));
+        b.env ("e2", 0.001f, b.rnd (0.3f, 1.2f), 0.0f, 0.5f);
+        b.slot (SrcEnv2, DstNavMangd, b.rnd (0.3f, 0.7f));
+        b.macro (0, "METALL", DstNavMangd, 0.6f); b.macro (1, "LJUS", DstF1Cut, 0.5f); b.macro (2, "RUM", DstReverb, 0.4f); b.macro (3, "KÖR", DstChorus, 0.5f);
+        b.fx (b.rnd (0.1f, 0.4f), b.rnd (0.0f, 0.2f), b.rnd (0.2f, 0.4f), 3, 0.4f, 0.75f);
+        add (b, "KLANG", makeName (kAdj, 30, kNoun, 36, i, 8));
+    }
+    // ------------------------------------------------ ATMO (24)
+    for (int i = 0; i < 24; ++i)
+    {
+        PB b (hashMix (0xa7a0, (uint32_t) i));
+        b.set ("master", -9.0f);
+        b.osc (0, b.pick ({ 12, 23, 20, 6, 15 }), b.rnd (0.0f, 1.0f), 0.65f, 0, 0, 0, b.pick ({ 3, 5, 7 }), b.rnd (0.2f, 0.5f), 1.0f);
+        b.osc (1, b.pick ({ 23, 12, 3 }), b.rnd (0.0f, 1.0f), b.rnd (0.2f, 0.5f), b.pick ({ -1, 0, 1 }));
+        b.set ("brus", b.rnd (0.0f, 0.35f)); b.set ("brusfarg", b.rnd (0.2f, 0.8f));
+        b.filt (0, b.pick ({ FKam, FFormant, FBp, FLp24 }), b.rnd (0.3f, 0.7f), b.rnd (0.3f, 0.7f), b.rnd (-0.2f, 0.3f));
+        b.filt (1, b.pick ({ FAv, FLp12, FHp }), b.rnd (0.1f, 0.8f), 0.1f, 0.0f);
+        b.set ("rutt", (float) b.pick ({ 0, 1 }));
+        b.env ("amp", b.rnd (0.5f, 4.0f), 2.0f, 0.9f, b.rnd (2.0f, 6.0f));
+        b.env ("e3", b.rnd (0.5f, 3.0f), b.rnd (1.0f, 4.0f), 0.3f, 2.0f); b.set ("e3_loop", 1.0f);
+        b.lfo (0, LMjuk, b.rnd (0.05f, 0.3f), 0, true); b.lfo (1, LSH, b.rnd (0.5f, 4.0f), b.pick ({ 0, 5, 7 }), false);
+        b.slot (SrcLfo1, DstAPos, b.rnd (0.2f, 0.5f)); b.slot (SrcEnv3, DstF1Cut, b.rnd (0.1f, 0.4f)); b.slot (SrcLfo2, DstBPos, b.rnd (0.0f, 0.4f));
+        b.slot (SrcSlump, DstPan, 0.6f);
+        b.macro (0, "DIMMA", DstBrus, 0.5f); b.macro (1, "RÖRELSE", DstAPos, 0.6f); b.macro (2, "FILTER", DstF1Cut, 0.5f); b.macro (3, "RUM", DstReverb, 0.5f);
+        b.macro (4, "KAOS", DstAVrid, 0.6f); b.set ("a_vrid", (float) b.pick ({ WarpKvant, WarpSpegel, WarpBoj }));
+        b.macro (5, "EKO", DstDelay, 0.5f); b.macro (6, "TÄTHET", DstDetune, 0.5f); b.macro (7, "RESONANS", DstF1Res, 0.4f);
+        b.fx (b.rnd (0.2f, 0.6f), b.rnd (0.1f, 0.35f), b.rnd (0.45f, 0.75f), b.pick ({ 3, 4 }), b.rnd (0.5f, 0.75f), b.rnd (0.8f, 1.0f));
+        add (b, "ATMO", makeName (kAdj, 30, kNoun, 36, i, 9));
+    }
+    // ------------------------------------------------ SEKVENS (24)
+    for (int i = 0; i < 24; ++i)
+    {
+        PB b (hashMix (0x5e9, (uint32_t) i));
+        b.set ("master", -6.0f); b.set ("rostlage", (float) b.pick ({ 0, 1 }));
+        b.osc (0, b.pick ({ 1, 22, 0, 14, 7, 2 }), b.rnd (0.0f, 0.6f), 0.8f, 0, 0, 0, b.pick ({ 1, 3 }), 0.2f, 0.6f);
+        b.osc (1, b.pick ({ 17, 1, 2 }), 0.0f, b.rnd (0.2f, 0.5f), -1);
+        b.filt (0, b.pick ({ FLp24, FStege, FBp }), b.rnd (0.3f, 0.5f), b.rnd (0.3f, 0.7f), b.rnd (0.1f, 0.4f));
+        b.env ("amp", 0.002f, 0.5f, 0.9f, 0.15f);
+        b.randomSteps (b.pick ({ 16, 16, 12, 8, 7 }), b.rnd (0.3f, 0.6f), b.pick ({ 2, 2, 4, 0 }));
+        b.slot (SrcSteg, DstF1Cut, b.rnd (0.25f, 0.5f));
+        b.slot (SrcSteg, DstAPos, b.rnd (0.0f, 0.3f));
+        b.lfo (0, LTriangel, 1.0f, b.pick ({ 9, 11, 12 }), false); b.slot (SrcLfo1, DstF1Res, b.rnd (0.05f, 0.2f));
+        b.lfo (1, LSagNed, 2.0f, 5, false); b.slot (SrcLfo2, DstVolym, b.rnd (-0.5f, -0.2f));   // pump i takt
+        b.macro (0, "FILTER", DstF1Cut, 0.5f); b.macro (1, "STEGVERK", DstF1Cut, 0.0f); b.slot (SrcSteg, DstF1Cut, 0.0f);
+        b.macro (2, "PUMP", DstVolym, -0.4f); b.macro (3, "TON", DstAPos, 0.5f); b.macro (4, "DRIV", DstDriv, 0.5f); b.macro (5, "EKO", DstDelay, 0.5f);
+        b.macro (6, "RUM", DstReverb, 0.4f); b.macro (7, "RESONANS", DstF1Res, 0.3f);
+        b.fx (0.0f, b.rnd (0.1f, 0.3f), b.rnd (0.05f, 0.2f), b.pick ({ 2, 5 }), 0.45f, 0.6f);
+        add (b, "SEKVENS", makeName (kAdj, 30, kNoun, 36, i, 10));
+    }
+    // ------------------------------------------------ PERK (16)
+    for (int i = 0; i < 16; ++i)
+    {
+        PB b (hashMix (0x9e4c, (uint32_t) i));
+        b.set ("master", -5.0f);
+        b.osc (0, b.pick ({ 3, 17, 6, 11, 18 }), b.rnd (0.0f, 0.5f), 0.8f);
+        b.set ("brus", b.rnd (0.0f, 0.6f)); b.set ("brusfarg", b.rnd (0.3f, 1.0f));
+        b.filt (0, b.pick ({ FBp, FLp24, FKam, FFormant }), b.rnd (0.3f, 0.7f), b.rnd (0.2f, 0.6f), b.rnd (0.2f, 0.6f));
+        b.env ("amp", 0.0005f, b.rnd (0.05f, 0.35f), 0.0f, b.rnd (0.05f, 0.25f));
+        b.env ("e2", 0.0005f, b.rnd (0.01f, 0.08f), 0.0f, 0.05f);
+        b.slot (SrcEnv2, DstATon, b.rnd (0.2f, 0.9f));     // tonhöjdsenvelope: kick, tom, zap
+        b.slot (SrcEnv2, DstNavMangd, b.rnd (0.0f, 0.5f)); b.set ("nav_a", b.rnd (0.0f, 0.4f));
+        b.macro (0, "TON", DstATon, 0.4f); b.macro (1, "SMÄLL", DstBrus, 0.5f); b.macro (2, "FILTER", DstF1Cut, 0.5f); b.macro (3, "RUM", DstReverb, 0.4f);
+        b.fx (0.0f, b.rnd (0.0f, 0.2f), b.rnd (0.0f, 0.3f), 1, 0.4f, 0.4f);
+        add (b, "PERK", makeName (kAdj, 30, kNoun, 36, i, 11));
+    }
+    // ------------------------------------------------ FX (16)
+    for (int i = 0; i < 16; ++i)
+    {
+        PB b (hashMix (0xeff, (uint32_t) i));
+        b.set ("master", -9.0f);
+        b.osc (0, b.pick ({ 7, 12, 20, 13, 6 }), b.rnd (0.0f, 1.0f), 0.7f, 0, 0, 0, b.pick ({ 3, 5, 7 }), b.rnd (0.3f, 0.8f), 1.0f, WarpSynk, b.rnd (0.0f, 0.4f));
+        b.set ("brus", b.rnd (0.1f, 0.5f));
+        b.filt (0, b.pick ({ FBp, FKam, FHp, FLp24 }), b.rnd (0.2f, 0.6f), b.rnd (0.4f, 0.8f), 0.0f);
+        b.env ("amp", b.rnd (0.01f, 2.0f), 4.0f, 1.0f, b.rnd (1.0f, 4.0f));
+        b.env ("e3", b.rnd (2.0f, 8.0f), 4.0f, 1.0f, 2.0f);
+        const bool riser = b.r.chance (0.6f);
+        b.slot (SrcEnv3, DstTonhojd, riser ? b.rnd (0.3f, 1.0f) : -b.rnd (0.3f, 1.0f));
+        b.slot (SrcEnv3, DstF1Cut, riser ? 0.6f : -0.6f);
+        b.slot (SrcEnv3, DstAVrid, 0.8f);
+        b.lfo (0, LSH, b.rnd (4.0f, 16.0f), b.pick ({ 0, 3 }), true); b.slot (SrcLfo1, DstPan, 0.7f);
+        b.macro (0, "SVEP", DstTonhojd, 0.5f); b.macro (1, "FILTER", DstF1Cut, 0.5f); b.macro (2, "BRUS", DstBrus, 0.5f); b.macro (3, "RUM", DstReverb, 0.5f);
+        b.fx (0.3f, b.rnd (0.2f, 0.5f), b.rnd (0.4f, 0.8f), 3, 0.6f, 0.95f);
+        add (b, "FX", makeName (kAdj, 30, kNoun, 36, i, 12));
+    }
+    // ------------------------------------------------ RÖST (12)
+    for (int i = 0; i < 12; ++i)
+    {
+        PB b (hashMix (0x7057, (uint32_t) i));
+        b.set ("master", -7.0f);
+        b.osc (0, b.pick ({ 15, 4 }), b.rnd (0.0f, 1.0f), 0.8f, 0, 0, 0, b.pick ({ 1, 3 }), 0.2f, 0.6f);
+        b.osc (1, 1, 0.0f, b.rnd (0.1f, 0.35f));
+        b.filt (0, FFormant, b.rnd (0.2f, 0.8f), b.rnd (0.3f, 0.7f), 0.0f, 0.0f);
+        b.filt (1, FLp12, 0.8f, 0.1f, 0.0f);
+        b.env ("amp", b.rnd (0.005f, 0.2f), 0.5f, 0.8f, 0.3f);
+        b.lfo (0, b.pick ({ LSinus, LMjuk, LTriangel }), b.rnd (0.3f, 3.0f), b.pick ({ 0, 5, 7, 9 }), false);
+        b.slot (SrcLfo1, DstF1Cut, b.rnd (0.2f, 0.5f)); b.slot (SrcLfo1, DstAPos, b.rnd (0.1f, 0.4f));
+        b.macro (0, "VOKAL", DstF1Cut, 0.7f); b.macro (1, "MUN", DstAPos, 0.7f); b.macro (2, "RUM", DstReverb, 0.4f); b.macro (3, "KÖR", DstChorus, 0.5f);
+        b.fx (b.rnd (0.2f, 0.5f), b.rnd (0.1f, 0.3f), b.rnd (0.2f, 0.4f), 2, 0.4f, 0.7f);
+        add (b, "RÖST", makeName (kAdj, 30, kNoun, 36, i, 13));
+    }
+}
+} // namespace presetgen
+
+inline const std::vector<Preset>& presets()
+{
+    static const std::vector<Preset> all = []
+    {
+        std::vector<Preset> v;
+        presetgen::build (v);
+        // dubbletter av namn får en siffra
+        std::map<juce::String, int> seen;
+        for (auto& p : v)
+        {
+            const int n = ++seen[p.name];
+            if (n > 1) p.name << " " << juce::String (n);
+        }
+        return v;
+    }();
+    return all;
+}
+
+inline juce::StringArray presetCategories()
+{
+    juce::StringArray c;
+    for (const auto& p : presets()) c.addIfNotAlreadyThere (p.category);
+    return c;
+}
+} // namespace tb
