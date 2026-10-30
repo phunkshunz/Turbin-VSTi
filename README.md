@@ -1,6 +1,6 @@
 # TURBIN
 
-Fet vågtabells- och fasmodulationssynth som VST3 och AU för macOS. Phunkshunz AUDIO, serien **MASKINHALLEN**. Syskon till BETONG, FUKT, FRÄS, SMIDET, SMUTS, KOLV, SPÅN och VENTIL.
+Fet vågtabells- och fasmodulationssynth som VST3 och AU för macOS, och VST3 för Windows. Phunkshunz AUDIO, serien **MASKINHALLEN**. Syskon till BETONG, FUKT, FRÄS, SMIDET, SMUTS, KOLV, SPÅN och VENTIL.
 
 TURBIN är kraftverket i Maskinhallen: två vågtabellskamrar, ett nav som fasmodulerar, två filter som tål att skrika, sladdar överallt och runt 300 egna ljud att starta från. Allt renderas i dubbel samplingsfrekvens, så höga toner, synk och FM låter rent.
 
@@ -21,6 +21,18 @@ bash ~/Downloads/TURBIN/installera.command
 **Stäng Bitwig helt och starta igen.** TURBIN ligger bland instrumenten. Kräver macOS 11 eller nyare, Intel eller Apple Silicon.
 
 TURBIN ersätter VALV i det här repot. Gamla VALV ligger kvar i plugin-mappen tills du tar bort den själv.
+
+
+## Windows
+
+https://github.com/phunkshunz/turbin-vsti/releases/latest/download/TURBIN-Windows.zip
+
+1. Högerklicka på zip-filen och välj **Extrahera alla**.
+2. Dubbelklicka på **installera.bat** och svara **Ja** när Windows frågar om administratör.
+3. Säger Windows "Windows skyddade datorn": klicka **Mer info** och sedan **Kör ändå**.
+4. Starta om din DAW. TURBIN ligger i `C:\Program Files\Common Files\VST3`.
+
+Kräver 64-bitars Windows 10 eller 11.
 
 ## Vad finns i maskinen
 
