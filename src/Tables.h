@@ -45,6 +45,11 @@ constexpr int kNumTables = 24;
 struct Harmonics { float amp[kMaxHarm + 1] {}; float phase[kMaxHarm + 1] {}; };
 
 // Returnerar true om bildrutan beskrivs av övertonerna i h, annars ligger den i out (tid).
+// MSVC kraschar (C1001) när den optimerar den här stora funktionen. Den körs bara
+// när tabellerna räknas fram vid start, så den får gå utan optimering på Windows.
+#if defined (_MSC_VER)
+ #pragma optimize ("", off)
+#endif
 inline bool genFrame (int table, float t, float* out, Harmonics& h, Rng& rng)
 {
     bool harmonic = true;
@@ -266,6 +271,9 @@ inline bool genFrame (int table, float t, float* out, Harmonics& h, Rng& rng)
     }
     return harmonic;
 }
+#if defined (_MSC_VER)
+ #pragma optimize ("", on)
+#endif
 
 // ------------------------------------------------------------ banken
 class TableBank
