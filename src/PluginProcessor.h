@@ -20,7 +20,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 6.0; }
+    double getTailLengthSeconds() const override { return std::numeric_limits<double>::infinity(); } // aldrig sövas av DAW:en (Bitwig)
     int getNumPrograms() override { return (int) tb::presets().size(); }
     int getCurrentProgram() override { return std::max (0, currentPreset.load()); }
     void setCurrentProgram (int i) override { applyPreset (i); }
