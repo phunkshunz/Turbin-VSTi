@@ -84,7 +84,13 @@ jobs:
         run: cmake -B build -G "Visual Studio 17 2022" -A x64
 
       - name: Bygg
-        run: cmake --build build --config Release --parallel 4
+        shell: pwsh
+        run: |
+          cmake --build build --config Release --parallel 4 2>&1 | Tee-Object -FilePath build.log
+          if ($LASTEXITCODE -ne 0) {
+            Select-String -Path build.log -Pattern 'error C|fatal error|error LNK|error MSB' | Select-Object -First 25 | ForEach-Object { Write-Output ("::error::" + $_.Line.Trim()) }
+            exit 1
+          }
 
       - name: Hämta manualen
         uses: actions/download-artifact@v4
