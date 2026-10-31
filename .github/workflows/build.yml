@@ -114,6 +114,46 @@ jobs:
           name: TURBIN-Windows
           path: dist/TURBIN-Windows.zip
 
+  linux:
+    needs: manual
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installera beroenden
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libjack-jackd2-dev ladspa-sdk libcurl4-openssl-dev libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libwebkit2gtk-4.0-dev libglu1-mesa-dev mesa-common-dev
+
+      - name: Konfigurera
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Bygg
+        run: cmake --build build --config Release --target Turbin_VST3 Turbin_LV2 -j 4
+
+      - name: Hämta manualen
+        uses: actions/download-artifact@v4
+        with:
+          name: TURBIN-Manual
+          path: dist/TURBIN
+
+      - name: Paketera
+        run: |
+          mkdir -p dist/TURBIN
+          for t in Turbin; do
+            cp -R build/${t}_artefacts/Release/VST3/*.vst3 dist/TURBIN/
+            cp -R build/${t}_artefacts/Release/LV2/*.lv2 dist/TURBIN/
+          done
+          cp scripts/installera-linux.sh dist/TURBIN/
+          chmod +x dist/TURBIN/installera-linux.sh
+          cd dist && zip -r -y TURBIN-Linux.zip TURBIN
+
+      - name: Ladda upp
+        uses: actions/upload-artifact@v4
+        with:
+          name: TURBIN-Linux
+          path: dist/TURBIN-Linux.zip
+
   # Varje bygge på main blir en release, så att
   # .../releases/latest/download/TURBIN-macOS.zip alltid ger senaste versionen.
   release:
