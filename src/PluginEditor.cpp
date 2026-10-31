@@ -1,17 +1,18 @@
 #include "PluginEditor.h"
+#include "Sprak.h"
 
 using namespace tb;
 using namespace ArmColours;
 
 namespace
 {
-juce::String U (const char* s) { return juce::String::fromUTF8 (s); }
+juce::String U (const char* s) { return sprak::trU (s); }
 
 void label (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& t, juce::Colour c = muted, float size = 9.5f, juce::Justification j = juce::Justification::centredLeft)
 {
     g.setColour (c);
     g.setFont (juce::FontOptions (size, juce::Font::bold));
-    g.drawText (t, r, j, false);
+    g.drawText (sprak::tr (t), r, j, false);
 }
 
 class Logo : public juce::Component
@@ -33,7 +34,7 @@ public:
         g.setColour (ground); g.fillEllipse (c.x - 5, c.y - 5, 10, 10);
         g.setColour (sodium);
         g.setFont (juce::FontOptions (34.0f, juce::Font::bold).withHorizontalScale (0.85f));
-        g.drawText ("TURBIN", r.withTrimmedLeft (50).removeFromTop (38), juce::Justification::centredLeft);
+        g.drawText (sprak::tr ("TURBIN"), r.withTrimmedLeft (50).removeFromTop (38), juce::Justification::centredLeft);
         g.setColour (muted);
         g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
         g.drawText (U ("MASKINHALLEN · Phunkshunz AUDIO"), r.withTrimmedLeft (52).withTrimmedTop (38).removeFromTop (12), juce::Justification::centredLeft);
@@ -250,7 +251,7 @@ protected:
     // Tärning uppe till höger på ett kort.
     void dice (Card& c, const char* section, juce::Colour col = sodium)
     {
-        auto d = std::make_unique<DiceButton> (juce::String::fromUTF8 ("Slumpa ") + c.title + juce::String::fromUTF8 (" inom gränser som låter bra. ÅNGRA tar tillbaka."));
+        auto d = std::make_unique<DiceButton> (sprak::trU ("Slumpa ") + c.title + sprak::trU (" inom gränser som låter bra. ÅNGRA tar tillbaka."));
         d->accent = col;
         d->onClick = [this, section] { proc.randomise (section); };
         c.sub = {};
@@ -657,24 +658,32 @@ private:
     TurbinProcessor& proc;
     Logo logo;
     juce::ComboBox catBox, presetBox, userBox;
-    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, spinBtn { "SNURRA" }, saveBtn { "SPARA" }, allBtn { "SLUMPA ALLT" }, undoBtn { juce::String::fromUTF8 ("ÅNGRA") };
+    juce::TextButton prevBtn { "<" }, nextBtn { ">" }, spinBtn { "SNURRA" }, saveBtn { "SPARA" }, allBtn { "SLUMPA ALLT" }, undoBtn { sprak::trU ("ÅNGRA") };
     std::array<std::unique_ptr<MacroKnob>, kMacros> macros;
     juce::TextButton tabs[3];
     MotorPage motor;
     MotionPage motion;
     FxPage fxPage;
-    AboutOverlay about { "TURBIN", U ("kraftverket i Maskinhallen") };
+    AboutOverlay about { "TURBIN", U ("kraftverket i Maskinhallen") + " · v1.1" };
     juce::Rectangle<int> meterArea, macroArea;
     juce::Array<juce::File> userFiles;
     int lastVersion = -1;
 };
 
-TurbinEditor::TurbinEditor (TurbinProcessor& p) : AudioProcessorEditor (p), proc (p)
+TurbinEditor::TurbinEditor (TurbinProcessor& p) : AudioProcessorEditor (&p), proc (p)
 {
     setLookAndFeel (&lnf);
-    content = std::make_unique<TurbinContent> (p);
-    addAndMakeVisible (*content);
-    content->setBounds (0, 0, kW, kH);
+    sprak::laddaOm();
+    byggPanel();
+    sprakKnapp.accent = sodium;
+    sprakKnapp.onClick = [this]
+    {
+        sprak::sattEngelska (! sprak::engelska());
+        // bygg om panelen efter klicket, aldrig mitt i det
+        juce::Component::SafePointer<TurbinEditor> self (this);
+        juce::MessageManager::callAsync ([self] { if (self != nullptr) self->byggPanel(); });
+    };
+    addAndMakeVisible (sprakKnapp);
     setResizable (true, true);
     setResizeLimits (kW * 3 / 4, kH * 3 / 4, kW * 3 / 2, kH * 3 / 2);
     getConstrainer()->setFixedAspectRatio ((double) kW / kH);
@@ -683,4 +692,22 @@ TurbinEditor::TurbinEditor (TurbinProcessor& p) : AudioProcessorEditor (p), proc
 
 TurbinEditor::~TurbinEditor() { setLookAndFeel (nullptr); }
 
-void TurbinEditor::resized() { content->setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kW)); }
+void TurbinEditor::byggPanel()
+{
+    content.reset();
+    content = std::make_unique<TurbinContent> (proc);
+    sprak::oversattAllt (*content);
+    addAndMakeVisible (*content);
+    content->setBounds (0, 0, kW, kH);
+    sprakKnapp.toFront (false);
+    sprakKnapp.repaint();
+    if (getWidth() > 0) resized();
+}
+
+void TurbinEditor::resized()
+{
+    content->setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kW));
+    // SV | EN, i samma skala som panelen
+    sprakKnapp.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kW));
+    sprakKnapp.setBounds (12 + 188, 8 + 10, 38, 14);
+}
