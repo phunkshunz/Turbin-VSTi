@@ -158,7 +158,7 @@ jobs:
   # .../releases/latest/download/TURBIN-macOS.zip alltid ger senaste versionen.
   release:
     if: always() && github.event_name == 'push' && needs.macos.result == 'success'
-    needs: [manual, macos, windows]
+    needs: [manual, macos, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -177,4 +177,5 @@ jobs:
           files: |
             dist/TURBIN-macOS.zip
             dist/TURBIN-Windows.zip
+            dist/TURBIN-Linux.zip
             dist/TURBIN-Manual.pdf
