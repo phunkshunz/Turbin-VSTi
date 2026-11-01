@@ -23,12 +23,26 @@ set(PHZ_EXTRA_FORMATS "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(PHZ_EXTRA_FORMATS LV2)
 endif()
+# DEMO: cmake -DTURBIN_DEMO=ON ger TURBIN-DEMO, ett eget plugin som kan ligga bredvid fullversionen
+option(TURBIN_DEMO "Bygg demoversionen" OFF)
+if(TURBIN_DEMO)
+    set(TURBIN_PRODUCT "TURBIN-DEMO")
+    set(TURBIN_BUNDLE "com.phunkshunz.turbindemo")
+    set(TURBIN_CODE Tdmo)
+    set(TURBIN_LV2 "https://phunkshunz.github.io/lv2/TurbinDemo")
+else()
+    set(TURBIN_PRODUCT "TURBIN")
+    set(TURBIN_BUNDLE "com.phunkshunz.turbin")
+    set(TURBIN_CODE Trbn)
+    set(TURBIN_LV2 "https://phunkshunz.github.io/lv2/Turbin")
+endif()
+
 juce_add_plugin(Turbin
     COMPANY_NAME "Phunkshunz AUDIO"
-    PRODUCT_NAME "TURBIN"
-    BUNDLE_ID "com.phunkshunz.turbin"
+    PRODUCT_NAME "${TURBIN_PRODUCT}"
+    BUNDLE_ID "${TURBIN_BUNDLE}"
     PLUGIN_MANUFACTURER_CODE Phnk
-    PLUGIN_CODE Trbn
+    PLUGIN_CODE ${TURBIN_CODE}
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -37,13 +51,17 @@ juce_add_plugin(Turbin
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument Synth
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
-    LV2URI "https://phunkshunz.github.io/lv2/Turbin"
+    LV2URI "${TURBIN_LV2}"
     FORMATS VST3 AU Standalone ${PHZ_EXTRA_FORMATS})
 
 target_sources(Turbin
     PRIVATE
         src/PluginProcessor.cpp
         src/PluginEditor.cpp)
+
+if(TURBIN_DEMO)
+    target_compile_definitions(Turbin PUBLIC TURBIN_DEMO=1)
+endif()
 
 target_compile_definitions(Turbin
     PUBLIC

@@ -3,11 +3,16 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Presets.h"
 
-class TurbinProcessor : public juce::AudioProcessor
+// DEMO: byggs med -DTURBIN_DEMO=ON. Samma kod, men bara makrona öppna.
+#ifndef TURBIN_DEMO
+ #define TURBIN_DEMO 0
+#endif
+
+class TurbinProcessor : public juce::AudioProcessor, private juce::Timer
 {
 public:
     TurbinProcessor();
-    ~TurbinProcessor() override = default;
+    ~TurbinProcessor() override { stopTimer(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -16,7 +21,11 @@ public:
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "TURBIN"; }
+    static constexpr bool isDemo = TURBIN_DEMO != 0;
+    const juce::String getName() const override { return isDemo ? "TURBIN DEMO" : "TURBIN"; }
+    // Demons ljud: de två första i varje kategori (index i presets())
+    static const std::vector<int>& demoPresets();
+    static bool presetAllowed (int index);
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -50,6 +59,8 @@ public:
     std::atomic<int> nameVersion { 0 };
 
 private:
+    void timerCallback() override;
+    std::vector<std::pair<juce::String, float>> demoLocked; // allt utom makrona och master, låst till ljudet
     void pushUndo();
     std::vector<juce::ValueTree> undoStack;
     void setNames (const juce::String& name, const juce::String* macros);

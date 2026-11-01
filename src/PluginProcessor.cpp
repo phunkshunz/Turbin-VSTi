@@ -8,8 +8,9 @@ TurbinProcessor::TurbinProcessor()
       apvts (*this, nullptr, "TURBIN", createLayout())
 {
     cache.init (apvts);
-    applyPreset (1);   // första basen, så att det låter direkt
+    applyPreset (isDemo ? demoPresets().front() : 1);   // första basen, så att det låter direkt
     undoStack.clear();
+    if (isDemo) startTimerHz (10);
 }
 
 bool TurbinProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -101,20 +102,62 @@ void TurbinProcessor::setNames (const juce::String& name, const juce::String* ma
     ++nameVersion;
 }
 
+const std::vector<int>& TurbinProcessor::demoPresets()
+{
+    static const std::vector<int> v = []
+    {
+        std::vector<int> out;
+        const auto& all = tb::presets();
+        for (const auto& cat : tb::presetCategories())
+        {
+            int n = 0;
+            for (int i = 0; i < (int) all.size() && n < 2; ++i)
+                if (all[(size_t) i].category == cat) { out.push_back (i); ++n; }
+        }
+        if (out.empty()) out.push_back (0);
+        return out;
+    }();
+    return v;
+}
+
+bool TurbinProcessor::presetAllowed (int index)
+{
+    if (! isDemo) return true;
+    const auto& d = demoPresets();
+    return std::find (d.begin(), d.end(), index) != d.end();
+}
+
+// Demo: allt utom makrona och master går tillbaka till ljudet (även automation från DAW:en)
+void TurbinProcessor::timerCallback()
+{
+    for (const auto& [id, v] : demoLocked)
+        if (auto* raw = apvts.getRawParameterValue (id); raw != nullptr && std::abs (raw->load() - v) > 1.0e-4f)
+            setParam (id, v);
+}
+
 void TurbinProcessor::applyPreset (int index)
 {
     const auto& all = presets();
-    if (index < 0 || index >= (int) all.size()) return;
+    if (index < 0 || index >= (int) all.size() || ! presetAllowed (index)) return;
     const auto& pr = all[(size_t) index];
     pushUndo();
     resetAll();
     for (const auto& [id, v] : pr.values) setParam (id, v);
     currentPreset.store (index);
     setNames (pr.name, pr.macroNames);
+    if (isDemo)
+    {
+        demoLocked.clear();
+        for (auto* prm : getParameters())
+            if (auto* a = dynamic_cast<juce::RangedAudioParameter*> (prm))
+                if (! a->paramID.startsWith ("makro") && a->paramID != "master")
+                    demoLocked.push_back ({ a->paramID, apvts.getRawParameterValue (a->paramID)->load() });
+    }
 }
 
 void TurbinProcessor::spin (float amount)
 {
+    if (isDemo) return;
     // Snurra turbinen: utgå från ett slumpat fabriksljud och vrid på det som
     // ändrar karaktären, inom gränser som alltid låter bra.
     pushUndo();
@@ -150,6 +193,7 @@ void TurbinProcessor::pushUndo()
 
 bool TurbinProcessor::undo()
 {
+    if (isDemo) return false;
     if (undoStack.empty()) return false;
     apvts.replaceState (undoStack.back());
     undoStack.pop_back();
@@ -160,6 +204,7 @@ bool TurbinProcessor::undo()
 
 void TurbinProcessor::randomise (const juce::String& section)
 {
+    if (isDemo) return;
     pushUndo();
     juce::Random r;
     auto rnd = [&] (float lo, float hi) { return lo + (hi - lo) * r.nextFloat(); };
@@ -289,6 +334,7 @@ juce::Array<juce::File> TurbinProcessor::userPresets() const
 
 bool TurbinProcessor::saveUserPreset (const juce::String& name)
 {
+    if (isDemo) return false;
     auto state = apvts.copyState();
     state.setProperty ("namn", name, nullptr);
     for (int m = 0; m < kMacros; ++m) state.setProperty ("makronamn" + juce::String (m + 1), macroName (m), nullptr);
@@ -304,6 +350,7 @@ bool TurbinProcessor::saveUserPreset (const juce::String& name)
 
 bool TurbinProcessor::loadUserPreset (const juce::File& f)
 {
+    if (isDemo) return false;
     auto xml = juce::XmlDocument::parse (f);
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return false;
     auto t = juce::ValueTree::fromXml (*xml);
@@ -327,6 +374,7 @@ void TurbinProcessor::getStateInformation (juce::MemoryBlock& dest)
 
 void TurbinProcessor::setStateInformation (const void* data, int size)
 {
+    if (isDemo) return; // demon sparar inget
     auto xml = getXmlFromBinary (data, size);
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
     auto t = juce::ValueTree::fromXml (*xml);

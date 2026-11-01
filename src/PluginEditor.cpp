@@ -37,7 +37,8 @@ public:
         g.drawText (sprak::tr ("TURBIN"), r.withTrimmedLeft (50).removeFromTop (38), juce::Justification::centredLeft);
         g.setColour (muted);
         g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-        g.drawText (U ("MASKINHALLEN · Phunkshunz AUDIO"), r.withTrimmedLeft (52).withTrimmedTop (38).removeFromTop (12), juce::Justification::centredLeft);
+        if (TurbinProcessor::isDemo) g.setColour (sodium);
+        g.drawText (TurbinProcessor::isDemo ? U ("DEMO · MASKINHALLEN · Phunkshunz AUDIO") : U ("MASKINHALLEN · Phunkshunz AUDIO"), r.withTrimmedLeft (52).withTrimmedTop (38).removeFromTop (12), juce::Justification::centredLeft);
     }
     void mouseUp (const juce::MouseEvent&) override { if (onClick) onClick(); }
     void mouseEnter (const juce::MouseEvent&) override { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
@@ -551,7 +552,53 @@ public:
         showPage (0);
         addChildComponent (about);
         syncPresetUi();
+        if (TurbinProcessor::isDemo) setupDemo();
         startTimerHz (30);
+    }
+
+    // ---------------- demo ----------------
+    // Öppet: ljudlistan (16 ljud) och de åtta makrona. Sidorna går att titta på men inte vrida på.
+    void setupDemo()
+    {
+        spinBtn.setVisible (false); saveBtn.setVisible (false); // köpknappen sitter där
+        demoLocked = { &userBox, &allBtn, &undoBtn, &motor, &motion, &fxPage };
+        const auto tip = U ("Finns i fullversionen");
+        for (auto* c : demoLocked)
+        {
+            c->setEnabled (false);
+            c->setAlpha (c == &motor || c == &motion || c == &fxPage ? 0.55f : 0.35f);
+            if (auto* t = dynamic_cast<juce::SettableTooltipClient*> (c)) t->setTooltip (tip);
+        }
+        buyBtn.setButtonText (U ("KÖP FULLVERSION"));
+        buyBtn.setTooltip (U ("Lås upp allt i TURBIN: €20, eller €10 med koden jim.paa"));
+        buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
+        buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
+        buyBtn.onClick = [] { juce::URL ("https://payhip.com/b/kCEl0").launchInDefaultBrowser(); };
+        addAndMakeVisible (buyBtn);
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        if (! TurbinProcessor::isDemo || about.isVisible()) return;
+        for (auto* c : demoLocked)
+        {
+            if (! c->isVisible() || c->getWidth() < 12) continue;
+            const auto b = c->getBounds().toFloat();
+            const bool page = c == &motor || c == &motion || c == &fxPage;
+            const float w = page ? 16.0f : 8.0f, h = page ? 12.0f : 6.0f;
+            juce::Rectangle<float> body (b.getRight() - w - (page ? 14.0f : 1.0f), b.getY() + (page ? 14.0f : 5.0f), w, h);
+            g.setColour (sodium);
+            g.fillRoundedRectangle (body, 1.2f);
+            juce::Path shackle;
+            shackle.addCentredArc (body.getCentreX(), body.getY(), w * 0.32f, w * 0.38f, 0.0f,
+                                   -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+            g.strokePath (shackle, juce::PathStrokeType (page ? 2.2f : 1.3f));
+            if (page)
+            {
+                g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+                g.drawText (U ("Finns i fullversionen"), body.toNearestInt().translated (-170, 0).withWidth (162), juce::Justification::centredRight);
+            }
+        }
     }
 
     void resized() override
@@ -572,6 +619,7 @@ public:
         for (int t = 0; t < 3; ++t) tabs[t].setBounds (12 + t * 112, 166, 106, 26);
         allBtn.setBounds (902, 166, 110, 26);
         undoBtn.setBounds (1016, 166, 72, 26);
+        buyBtn.setBounds (700, 14, 178, 36); // demo: i stället för SNURRA och SPARA
         const auto page = juce::Rectangle<int> (5, 198, 1090, 516);
         motor.setBounds (page); motion.setBounds (page); fxPage.setBounds (page);
         about.setBounds (getLocalBounds());
@@ -601,7 +649,7 @@ private:
         presetBox.clear (juce::dontSendNotification);
         const auto cat = catBox.getText();
         const auto& all = presets();
-        for (size_t i = 0; i < all.size(); ++i) if (all[i].category == cat) presetBox.addItem (all[i].name, (int) i + 1);
+        for (size_t i = 0; i < all.size(); ++i) if (all[i].category == cat && TurbinProcessor::presetAllowed ((int) i)) presetBox.addItem (all[i].name, (int) i + 1);
         const int cp = proc.currentPreset.load();
         if (cp >= 0 && (size_t) cp < all.size() && all[(size_t) cp].category == cat) presetBox.setSelectedId (cp + 1, juce::dontSendNotification);
     }
@@ -619,6 +667,15 @@ private:
     }
     void step (int d)
     {
+        if (TurbinProcessor::isDemo)
+        {
+            const auto& v = TurbinProcessor::demoPresets();
+            const int n = (int) v.size();
+            const auto it = std::find (v.begin(), v.end(), proc.currentPreset.load());
+            const int pos = it == v.end() ? (d > 0 ? -1 : 0) : (int) (it - v.begin());
+            proc.applyPreset (v[(size_t) ((pos + d + n) % n)]);
+            return;
+        }
         const int n = (int) presets().size();
         int cp = proc.currentPreset.load();
         if (cp < 0) cp = 0;
@@ -658,6 +715,8 @@ private:
     TurbinProcessor& proc;
     Logo logo;
     juce::ComboBox catBox, presetBox, userBox;
+    juce::TextButton buyBtn;
+    std::vector<juce::Component*> demoLocked;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" }, spinBtn { "SNURRA" }, saveBtn { "SPARA" }, allBtn { "SLUMPA ALLT" }, undoBtn { sprak::trU ("ÅNGRA") };
     std::array<std::unique_ptr<MacroKnob>, kMacros> macros;
     juce::TextButton tabs[3];
