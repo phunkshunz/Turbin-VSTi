@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "Gui.h"
 #include "About.h"
+#include "Licens.h"
 
 class TurbinContent;
 
@@ -21,5 +22,6 @@ private:
     std::unique_ptr<TurbinContent> content;
     sprak::Knapp sprakKnapp;
     juce::TooltipWindow tips { this, 600 };
+    licens::Ruta licensRuta; // fullversionen: ber om nyckeln tills maskinen är upplåst
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TurbinEditor)
 };

@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "Licens.h"
 #include "PluginEditor.h"
 
 using namespace tb;
@@ -7,6 +8,7 @@ TurbinProcessor::TurbinProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "TURBIN", createLayout())
 {
+    if (! TurbinProcessor::isDemo) licens::kontrollera(); // fullversionen: finns en giltig nyckel?
     cache.init (apvts);
     applyPreset (isDemo ? demoPresets().front() : 1);   // första basen, så att det låter direkt
     undoStack.clear();
@@ -28,6 +30,8 @@ void TurbinProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
 void TurbinProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
+    // Ingen giltig nyckel: tyst tills maskinen låses upp
+    if (! TurbinProcessor::isDemo && ! licens::upplast().load (std::memory_order_relaxed)) { buffer.clear(); midi.clear(); return; }
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     buffer.clear();

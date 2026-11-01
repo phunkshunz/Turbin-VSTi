@@ -743,6 +743,7 @@ TurbinEditor::TurbinEditor (TurbinProcessor& p) : AudioProcessorEditor (&p), pro
         juce::MessageManager::callAsync ([self] { if (self != nullptr) self->byggPanel(); });
     };
     addAndMakeVisible (sprakKnapp);
+    if (! TurbinProcessor::isDemo) addChildComponent (licensRuta);
     setResizable (true, true);
     setResizeLimits (kW * 3 / 4, kH * 3 / 4, kW * 3 / 2, kH * 3 / 2);
     getConstrainer()->setFixedAspectRatio ((double) kW / kH);
@@ -759,6 +760,8 @@ void TurbinEditor::byggPanel()
     addAndMakeVisible (*content);
     content->setBounds (0, 0, kW, kH);
     sprakKnapp.toFront (false);
+    licensRuta.texter();
+    licensRuta.toFront (false);
     sprakKnapp.repaint();
     if (getWidth() > 0) resized();
 }
@@ -769,4 +772,6 @@ void TurbinEditor::resized()
     // SV | EN, i samma skala som panelen
     sprakKnapp.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kW));
     sprakKnapp.setBounds (12 + 188, 8 + 10, 38, 14);
+    licensRuta.setBounds (getLocalBounds());
+    licensRuta.toFront (false);
 }
