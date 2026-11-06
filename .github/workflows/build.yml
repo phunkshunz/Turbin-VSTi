@@ -28,7 +28,7 @@ jobs:
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: TURBIN-Manual
           path: dist/TURBIN-Manual.pdf
 
@@ -71,7 +71,7 @@ jobs:
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: TURBIN-macOS
           path: dist/TURBIN-macOS.zip
 
@@ -113,7 +113,7 @@ jobs:
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: TURBIN-Windows
           path: dist/TURBIN-Windows.zip
 
@@ -154,7 +154,7 @@ jobs:
       - name: Ladda upp
         uses: actions/upload-artifact@v4
         with:
-        retention-days: 3
+          retention-days: 3
           name: TURBIN-Linux
           path: dist/TURBIN-Linux.zip
 
