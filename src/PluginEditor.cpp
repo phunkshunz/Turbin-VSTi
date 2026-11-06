@@ -570,7 +570,7 @@ public:
             if (auto* t = dynamic_cast<juce::SettableTooltipClient*> (c)) t->setTooltip (tip);
         }
         buyBtn.setButtonText (U ("KÖP FULLVERSION"));
-        buyBtn.setTooltip (U ("Lås upp allt i TURBIN: €20, eller €10 med koden jim.paa"));
+        buyBtn.setTooltip (U ("Lås upp allt i TURBIN: €20, eller alla 13 maskiner för €89"));
         buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
         buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
         buyBtn.onClick = [] { juce::URL ("https://payhip.com/b/kCEl0").launchInDefaultBrowser(); };
