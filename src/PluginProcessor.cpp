@@ -8,8 +8,16 @@ TurbinProcessor::TurbinProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "TURBIN", createLayout())
 {
+#if TURBIN_TEST_UNLOCKED
+    licens::upplast().store (true);
+#else
     if (! TurbinProcessor::isDemo) licens::kontrollera(); // fullversionen: finns en giltig nyckel?
+#endif
     cache.init (apvts);
+    {
+        const char* ids[8] = { "varv", "trog", "ack", "ack_rytm", "ack_vandra", "ack_sprid", "ack_liv", "ack_sjalv" };
+        for (int i = 0; i < 8; ++i) pv[i] = apvts.getRawParameterValue (ids[i]);
+    }
     applyPreset (isDemo ? demoPresets().front() : 1);   // första basen, så att det låter direkt
     undoStack.clear();
     if (isDemo) startTimerHz (10);
@@ -24,6 +32,9 @@ bool TurbinProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void TurbinProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     maxBlock = std::max (64, samplesPerBlock);
+    chordMidi.ensureSize (4096);
+    ackord.reset();
+    varvtal.now = pv[0] != nullptr ? pv[0]->load() : 0.0f;
     synth.prepare (sampleRate, maxBlock);
     setLatencySamples (Synth::latency());
 }
@@ -38,14 +49,27 @@ void TurbinProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     if (n == 0) return;
     cache.read (params);
     double bpm = 124.0, ppq = 0.0;
+    bool playing = false;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
             if (auto b = pos->getBpm()) bpm = *b;
             if (auto q = pos->getPpqPosition()) ppq = *q;
+            playing = pos->getIsPlaying();
         }
     bpm = juce::jlimit (30.0, 300.0, bpm);
     const double beatsPerSample = bpm / 60.0 / getSampleRate();
+
+    // VARVTAL: med tröghet, lagt ovanpå ljudet
+    varvtal.tick (pv[0]->load(), pv[1]->load(), n, getSampleRate());
+    Varvtal::apply (params, varvtal.now);
+    varvNow.store (varvtal.now);
+
+    // ACKORDMASKINEN: en tangent blir ett ackord
+    ackParams.typ = isDemo ? 0 : (int) pv[2]->load();
+    ackParams.rytm = (int) pv[3]->load(); ackParams.vandra = (int) pv[4]->load();
+    ackParams.sprid = pv[5]->load(); ackParams.liv = pv[6]->load(); ackParams.sjalv = pv[7]->load() > 0.5f;
+    ackord.process (ackParams, midi, chordMidi, n, ppq, bpm, getSampleRate(), playing);
 
     // rendera mellan MIDI-händelserna (sampelexakt), i bitar som får plats
     auto render = [&] (int from, int to)
@@ -58,7 +82,7 @@ void TurbinProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         }
     };
     int pos = 0;
-    for (const auto meta : midi)
+    for (const auto meta : chordMidi)
     {
         const int at = juce::jlimit (0, n, meta.samplePosition);
         render (pos, at);
@@ -93,6 +117,7 @@ void TurbinProcessor::resetAll()
 {
     for (auto* prm : getParameters())
         if (auto* a = dynamic_cast<juce::RangedAudioParameter*> (prm))
+        if (! keepOnPreset (a->paramID))
         { a->beginChangeGesture(); a->setValueNotifyingHost (a->getDefaultValue()); a->endChangeGesture(); }
 }
 
@@ -154,7 +179,7 @@ void TurbinProcessor::applyPreset (int index)
         demoLocked.clear();
         for (auto* prm : getParameters())
             if (auto* a = dynamic_cast<juce::RangedAudioParameter*> (prm))
-                if (! a->paramID.startsWith ("makro") && a->paramID != "master")
+                if (! a->paramID.startsWith ("makro") && a->paramID != "master" && a->paramID != "varv" && a->paramID != "trog")
                     demoLocked.push_back ({ a->paramID, apvts.getRawParameterValue (a->paramID)->load() });
     }
 }
@@ -216,6 +241,15 @@ void TurbinProcessor::randomise (const juce::String& section)
     const bool all = section == "allt";
     auto is = [&] (const char* s) { return all || section == s; };
 
+    if (section == "ackord")   // bara egen tärning, SLUMPA ALLT rör inte ackordmaskinen
+    {
+        setParam ("ack", (float) (1 + r.nextInt (kNumAck - 1)));
+        setParam ("ack_rytm", pick ({ 1, 1, 2, 3, 4, 5, 0 }));
+        setParam ("ack_vandra", pick ({ 0, 2, 3, 3, 4 }));
+        setParam ("ack_sprid", rnd (0.0f, 0.8f));
+        setParam ("ack_liv", rnd (0.0f, 0.5f));
+        return;
+    }
     for (int o = 0; o < 2; ++o)
     {
         if (! is (o == 0 ? "a" : "b")) continue;

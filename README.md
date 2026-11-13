@@ -50,7 +50,9 @@ Kräver 64-bitars Windows 10 eller 11.
 | **Makron** | 8 makron som varje preset kopplar och döper. |
 | **Effekter** | CHORUS, DELAY (ping-pong med band), REVERB (åtta linjer), BREDD och master med limiter vid −0,3 dBFS. |
 | **Slump** | En tärning på varje kort (kamrarna, navet, brus, driv, filtren, envelopes, LFO, stegverk, sladdar och effekterna), SLUMPA ALLT och ÅNGRA. Slumpen håller sig inom gränser som låter bra, och sladdarnas tärning rör aldrig makrona. |
-| **Presets** | Runt 300 i 13 kategorier: BAS, SUB, SYRA, LEAD, STAB, PAD, PLOCK, KLANG, ATMO, SEKVENS, PERK, FX och RÖST. **SNURRA** slumpar fram nya ljud, **SPARA** lägger dina egna i Musik/Phunkshunz/TURBIN Presets. |
+| **VARVTAL** (nytt i 2.0) | En stor ratt som varvar upp hela synten: position, filter, nav, bredd och driv går upp tillsammans. **TRÖGHET** bestämmer hur lång tid det tar, från direkt till 8 sekunder. Sitter längst till höger bland makrona och på fliken TURBINEN, och finns som källa för sladdarna. |
+| **ACKORDMASKIN** (nytt i 2.0) | En tangent blir ett ackord (MOLL 7, MOLL 9, DUB, MOLL 11, SUS 2, SUS 4, KVINT, DUR 7). **RYTM**: HÅLL, eller STAB, DUB, PULS, EUKLID och TAKT i takt med låten. **VANDRA** flyttar ackordet genom en mörk ackordföljd var 1–8 takt. **SPRIDNING**, **LIV** och **SJÄLV** (spelar själv när låten går). Byts inte när du väljer ljud. |
+| **Presets** | Runt 320 i 14 kategorier: BAS, SUB, SYRA, LEAD, STAB, PAD, PLOCK, KLANG, ATMO, SEKVENS, PERK, FX, RÖST och DUB (nya ackordljud). **SNURRA** slumpar fram nya ljud, **SPARA** lägger dina egna i Musik/Phunkshunz/TURBIN Presets. |
 
 ## Bygga själv
 

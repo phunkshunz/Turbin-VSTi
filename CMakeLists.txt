@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TURBIN VERSION 1.1.0)
+project(TURBIN VERSION 2.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -90,4 +90,23 @@ if(MSVC)
     if(TARGET Turbin)
         target_compile_options(Turbin PRIVATE /utf-8 /bigobj)
     endif()
+endif()
+
+# Testverktyg: cmake -B build -DTURBIN_TESTS=ON
+option(TURBIN_TESTS "Bygg testverktygen" OFF)
+if(TURBIN_TESTS)
+    foreach(tool TurbinTest TurbinSnapshot)
+        juce_add_console_app(${tool} PRODUCT_NAME "${tool}")
+        target_include_directories(${tool} PRIVATE src tests)
+        target_sources(${tool} PRIVATE src/PluginProcessor.cpp src/PluginEditor.cpp)
+        target_compile_definitions(${tool} PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_DISPLAY_SPLASH_SCREEN=0 JUCE_MODAL_LOOPS_PERMITTED=1
+            TURBIN_TEST_UNLOCKED=1 JucePlugin_Name="TURBIN" JUCE_ALSA=0 JUCE_JACK=0
+            JUCE_USE_XRANDR=0 JUCE_USE_XINERAMA=0 JUCE_USE_XCURSOR=0 JUCE_USE_XRENDER=0 JUCE_USE_XSHM=0)
+        target_link_libraries(${tool} PRIVATE juce::juce_audio_utils juce::juce_dsp PUBLIC juce::juce_recommended_config_flags)
+        if(MSVC)
+            target_compile_options(${tool} PRIVATE /utf-8 /bigobj)
+        endif()
+    endforeach()
+    target_sources(TurbinTest PRIVATE tests/turbin_test.cpp)
+    target_sources(TurbinSnapshot PRIVATE tests/gui_snapshot.cpp)
 endif()

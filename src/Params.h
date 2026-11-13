@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Synth.h"
+#include "Turbinen.h"
 #include <map>
 
 namespace tb
@@ -122,6 +123,15 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     addF ("rv_mix", "Reverb mix", { 0.0f, 1.0f }, 0.0f, pct);
     addF ("bredd", "Bredd", { 0.0f, 2.0f }, 1.0f, pct);
     addF ("master", "Master", { -24.0f, 6.0f, 0.1f }, -3.0f, [] (float v, int) { return String (v, 1) + " dB"; });
+    // TURBIN 2: VARVTAL och ACKORDMASKINEN (byts inte när du väljer ljud)
+    addF ("varv", "Varvtal", { 0.0f, 1.0f }, 0.0f, pct);
+    addF ("trog", u8 ("Tröghet"), { 0.0f, 1.0f }, 0.45f, pct);
+    addC ("ack", "Ackord", ackNames(), 0);
+    addC ("ack_rytm", "Ackordrytm", rytmNames(), 0);
+    addC ("ack_vandra", "Vandra", vandraNames(), 0);
+    addF ("ack_sprid", "Spridning", { 0.0f, 1.0f }, 0.0f, pct);
+    addF ("ack_liv", "Liv", { 0.0f, 1.0f }, 0.0f, pct);
+    addB ("ack_sjalv", u8 ("Själv"), false);
     return l;
 }
 

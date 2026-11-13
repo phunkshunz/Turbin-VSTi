@@ -55,6 +55,10 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     tb::Synth synth;
+    tb::Varvtal varvtal;
+    tb::Ackord ackord;
+    std::atomic<float> varvNow { 0.0f };
+    static bool keepOnPreset (const juce::String& id) { return id == "varv" || id == "trog" || id.startsWith ("ack"); }
     std::atomic<int> currentPreset { 0 };
     std::atomic<int> nameVersion { 0 };
 
@@ -68,6 +72,9 @@ private:
 
     tb::ParamCache cache;
     tb::Params params;
+    tb::AckordParams ackParams;
+    juce::MidiBuffer chordMidi;
+    std::atomic<float>* pv[8] {};
     int maxBlock = 512;
     juce::CriticalSection nameLock;
     juce::String macroNames[tb::kMacros];

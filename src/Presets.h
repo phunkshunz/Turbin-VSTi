@@ -346,6 +346,31 @@ inline void build (std::vector<Preset>& out)
         b.fx (b.rnd (0.2f, 0.5f), b.rnd (0.1f, 0.3f), b.rnd (0.2f, 0.4f), 2, 0.4f, 0.7f);
         add (b, "RÖST", makeName (kAdj, 30, kNoun, 36, i, 13));
     }
+    // ------------------------------------------------ DUB (24): byggda för ACKORDMASKINEN
+    // Mörka ackordstötar med långt eko och rum. Sätt ACKORD på DUB eller MOLL 7 och RYTM på STAB.
+    static const char* dubNamn[24] = { "Kammarstöt", "Rökkanal", "Dimkammare", "Ångeko", "Pannrum", "Kylkör", "Grå Kanal", "Betongdub",
+                                       "Tunnelstöt", "Nattskift", "Ventilkör", "Rostackord", "Långt Eko", "Hallstöt", "Djupkanal", "Ljudlös Hall",
+                                       "Kondens", "Svalt Rum", "Sotkör", "Bakrum", "Dubbelkammare", "Stilla Ånga", "Mörkt Valv", "Sista Tåget" };
+    for (int i = 0; i < 24; ++i)
+    {
+        PB b (hashMix (0xd0b, (uint32_t) i));
+        b.set ("master", -8.0f); b.set ("poly", 16);
+        const bool pad = i >= 16;   // de sista åtta är långa ackord för TAKT och VANDRA
+        b.osc (0, b.pick ({ 1, 5, 1, 0, 10 }), b.rnd (0.0f, 0.4f), 0.75f, 0, 0, 0, b.pick ({ 1, 3, 3 }), b.rnd (0.08f, 0.2f), 0.6f);
+        b.osc (1, b.pick ({ 5, 1, 23 }), b.rnd (0.0f, 0.4f), b.rnd (0.15f, 0.4f), b.pick ({ 0, -1 }), 0, b.rnd (-8.0f, 8.0f));
+        b.filt (0, b.pick ({ FLp24, FLp24, FStege, FLp12 }), b.rnd (0.3f, 0.45f), b.rnd (0.15f, 0.45f), pad ? b.rnd (0.05f, 0.2f) : b.rnd (0.3f, 0.55f));
+        b.filt (1, FHp, b.rnd (0.12f, 0.2f), 0.1f, 0.0f, 0.0f);   // inget mullrande under kicken
+        if (pad) b.env ("amp", b.rnd (0.05f, 0.4f), 1.0f, 0.8f, b.rnd (0.8f, 2.0f));
+        else     b.env ("amp", 0.001f, b.rnd (0.2f, 0.5f), 0.0f, b.rnd (0.15f, 0.35f));
+        b.env ("e2", 0.001f, pad ? b.rnd (0.6f, 2.0f) : b.rnd (0.12f, 0.35f), pad ? 0.3f : 0.0f, 0.3f);
+        b.lfo (0, LMjuk, b.rnd (0.05f, 0.25f), 0, false);
+        b.slot (SrcLfo1, DstF1Cut, b.rnd (0.04f, 0.12f));
+        b.macro (0, "FILTER", DstF1Cut, 0.45f); b.macro (1, "EKO", DstDelay, 0.5f); b.macro (2, "RUM", DstReverb, 0.5f); b.macro (3, "RESONANS", DstF1Res, 0.4f);
+        b.macro (4, "TON", DstAPos, 0.5f); b.macro (5, "DRIV", DstDriv, 0.4f); b.macro (6, "KÖR", DstChorus, 0.5f); b.macro (7, "BREDD", DstDetune, 0.5f);
+        b.fx (b.rnd (0.15f, 0.35f), pad ? b.rnd (0.15f, 0.3f) : b.rnd (0.3f, 0.5f), b.rnd (0.3f, 0.55f), b.pick ({ 2, 2, 4, 6 }), b.rnd (0.55f, 0.72f), 0.85f);
+        b.set ("dl_ton", b.rnd (0.25f, 0.45f));
+        add (b, "DUB", juce::String::fromUTF8 (dubNamn[i]));
+    }
 }
 } // namespace presetgen
 

@@ -504,11 +504,160 @@ private:
     juce::Rectangle<int> helpArea;
 };
 
+
+// ---------------------------------------------------------------- TURBINEN: VARVTAL och ACKORDMASKINEN
+// Fläkten snurrar i takt med varvtalet.
+class Flakt : public juce::Component
+{
+public:
+    float speed = 0.0f;
+    void advance() { angle += 0.02f + speed * 0.9f; if (angle > juce::MathConstants<float>::twoPi) angle -= juce::MathConstants<float>::twoPi; repaint(); }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (4);
+        const float s = std::min (r.getWidth(), r.getHeight());
+        r = r.withSizeKeepingCentre (s, s);
+        const auto c = r.getCentre();
+        g.setColour (raised); g.fillEllipse (r);
+        g.setColour (line); g.drawEllipse (r.reduced (1), 1.5f);
+        const auto col = sodium.interpolatedWith (concrete, juce::jlimit (0.0f, 1.0f, speed));
+        for (int b = 0; b < 8; ++b)
+        {
+            juce::Path blade;
+            blade.addEllipse (-s * 0.07f, -s * 0.42f, s * 0.14f, s * 0.34f);
+            blade.applyTransform (juce::AffineTransform::rotation (0.35f).rotated (angle + b * juce::MathConstants<float>::twoPi / 8.0f).translated (c));
+            g.setColour (col.withAlpha (0.55f + 0.45f * speed)); g.fillPath (blade);
+        }
+        g.setColour (ground); g.fillEllipse (juce::Rectangle<float> (s * 0.22f, s * 0.22f).withCentre (c));
+        g.setColour (col); g.drawEllipse (juce::Rectangle<float> (s * 0.22f, s * 0.22f).withCentre (c), 2.0f);
+        label (g, getLocalBounds().removeFromBottom (14), juce::String (juce::roundToInt (speed * 100.0f)) + " %", text, 10.0f, juce::Justification::centred);
+    }
+private:
+    float angle = 0.0f;
+};
+
+// Två oktaver tangenter som visar ackordet, och de 16 stegen.
+class AckordVy : public juce::Component
+{
+public:
+    explicit AckordVy (TurbinProcessor& p) : proc (p) { setInterceptsMouseClicks (false, false); }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (ground); g.fillRoundedRectangle (r, 4.0f);
+        const uint64_t m0 = proc.ackord.shownMask[0].load(), m1 = proc.ackord.shownMask[1].load();
+        auto on = [&] (int n) { return n < 64 ? ((m0 >> n) & 1) != 0 : ((m1 >> (n - 64)) & 1) != 0; };
+        // hitta var ackordet ligger, visa fyra oktaver från C under lägsta tonen
+        int lo = 36;
+        for (int n = 0; n < 128; ++n) if (on (n)) { lo = std::max (0, (n / 12) * 12 - 12); break; }
+        auto keys = r.reduced (8, 6).removeFromTop (r.getHeight() - 34);
+        const int octs = 4, white = octs * 7;
+        const float kw = keys.getWidth() / (float) white;
+        static const int wOff[7] = { 0, 2, 4, 5, 7, 9, 11 };
+        for (int w = 0; w < white; ++w)
+        {
+            const int n = lo + (w / 7) * 12 + wOff[w % 7];
+            auto k = juce::Rectangle<float> (keys.getX() + w * kw, keys.getY(), kw - 1.0f, keys.getHeight());
+            g.setColour (on (n) ? sodium : text.withAlpha (0.82f)); g.fillRoundedRectangle (k, 2.0f);
+        }
+        static const int bPos[5] = { 0, 1, 3, 4, 5 }, bOff[5] = { 1, 3, 6, 8, 10 };
+        for (int o = 0; o < octs; ++o)
+            for (int b = 0; b < 5; ++b)
+            {
+                const int n = lo + o * 12 + bOff[b];
+                auto k = juce::Rectangle<float> (keys.getX() + (o * 7 + bPos[b] + 1) * kw - kw * 0.3f, keys.getY(), kw * 0.6f, keys.getHeight() * 0.6f);
+                g.setColour (on (n) ? sodium.brighter (0.2f) : ground); g.fillRoundedRectangle (k, 1.5f);
+            }
+        // stegen
+        auto st = r.reduced (8, 6).removeFromBottom (18);
+        const int rytm = (int) proc.apvts.getRawParameterValue ("ack_rytm")->load();
+        const int now = proc.ackord.stepNow.load();
+        const float sw = st.getWidth() / 16.0f;
+        for (int i = 0; i < 16; ++i)
+        {
+            auto d = juce::Rectangle<float> (st.getX() + i * sw, st.getY(), sw - 3.0f, st.getHeight());
+            const bool h = tb::Ackord::hit (rytm, i);
+            g.setColour (h ? (i == now ? sodium : cold.withAlpha (0.8f)) : (i == now ? muted : line));
+            g.fillRoundedRectangle (d, 2.0f);
+        }
+    }
+private:
+    TurbinProcessor& proc;
+};
+
+class TurbinPage : public Page
+{
+public:
+    explicit TurbinPage (TurbinProcessor& p) : Page (p), vy (p)
+    {
+        varvCard = &card ("VARVTAL", U ("en ratt varvar upp hela synten"));
+        varv = &knob ("varv", "VARVTAL", concrete, U ("Varva upp: positionen, filtret, navet, bredden och drivet går upp tillsammans. 0 = ljudet som det är."));
+        trog = &knob ("trog", U ("TRÖGHET"), steel, U ("Hur lång tid turbinen tar på sig att varva upp och ner. Från direkt till 8 sekunder."));
+        addAndMakeVisible (flakt);
+        ackCard = &card ("ACKORDMASKIN", U ("en tangent blir ett ackord"));
+        ack = &combo ("ack", U ("Vilket ackord en tangent blir. AV = vanlig synt. DUB = det öppna moll-ackordet från dub techno."));
+        rytm = &combo ("ack_rytm", U ("HÅLL = ackordet ligger så länge du håller tangenten. STAB, DUB, PULS, EUKLID och TAKT stöter ackordet i takt när låten spelar."));
+        vandra = &combo ("ack_vandra", U ("Ackordet vandrar genom en mörk ackordföljd. Ett steg per 1, 2, 4 eller 8 takter."));
+        sprid = &knob ("ack_sprid", "SPRIDNING", cold, U ("Öppnare ackord: tonerna sprids ut, och grundtonen läggs till en oktav under."));
+        liv = &knob ("ack_liv", "LIV", cold, U ("Lite olika varje gång: styrkan och omvändningen varierar."));
+        sjalv = &toggle ("ack_sjalv", U ("SJÄLV"), U ("Spelar sig själv när låten går, även utan tangenter. Använder senaste tonen du spelade."));
+        addAndMakeVisible (vy);
+        dice (*ackCard, "ackord", cold);
+    }
+    void tick()
+    {
+        flakt.speed = proc.varvNow.load();
+        flakt.advance();
+        vy.repaint();
+    }
+    void resized() override
+    {
+        varvCard->setBounds (0, 0, 420, 320);
+        varv->setBounds (24, 50, 170, 190);
+        flakt.setBounds (228, 54, 170, 170);
+        trog->setBounds (24 + 56, 248, 58, 62);
+        ackCard->setBounds (428, 0, 662, 320);
+        const int x = 428 + 16;
+        tagAck = { x, 40, 150, 14 };    ack->setBounds (x, 54, 150, 26);
+        tagRytm = { x + 162, 40, 150, 14 }; rytm->setBounds (x + 162, 54, 150, 26);
+        tagVan = { x + 324, 40, 150, 14 };  vandra->setBounds (x + 324, 54, 150, 26);
+        sjalv->setBounds (x + 490, 54, 140, 26);
+        vy.setBounds (x, 96, 630, 132);
+        row ({ x, 240, 400, 66 }, { sprid, liv }, 90);
+        helpArea = { 0, 334, 1090, 170 };
+        placeDice();
+    }
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        label (g, tagAck, "ACKORD", muted, 9.5f);
+        label (g, tagRytm, "RYTM", muted, 9.5f);
+        label (g, tagVan, "VANDRA", muted, 9.5f);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (12.5f));
+        g.drawFittedText (U ("VARVTAL sitter också längst till höger bland makrona, så du når den från alla sidor. Den går att automatisera i Bitwig och finns som källa för sladdarna. "
+                             "Varvtalet och ackordmaskinen byts inte när du väljer ett nytt ljud.\n\n"
+                             "Prova: välj ett ljud i kategorin DUB, sätt ACKORD på DUB, RYTM på STAB och VANDRA på 4 TAKTER. Håll en tangent. "
+                             "Sätt på SJÄLV så spelar TURBIN vidare när du släpper."),
+                          helpArea.reduced (12, 0), juce::Justification::topLeft, 6);
+    }
+private:
+    Card *varvCard {}, *ackCard {};
+    Knob *varv {}, *trog {}, *sprid {}, *liv {};
+    ParamCombo *ack {}, *rytm {}, *vandra {};
+    ParamToggle* sjalv {};
+    Flakt flakt;
+    AckordVy vy;
+    juce::Rectangle<int> tagAck, tagRytm, tagVan, helpArea;
+};
+
 // ---------------------------------------------------------------- innehållet
 class TurbinContent : public juce::Component, private juce::Timer
 {
 public:
-    explicit TurbinContent (TurbinProcessor& p) : proc (p), motor (p), motion (p), fxPage (p)
+    explicit TurbinContent (TurbinProcessor& p) : proc (p), motor (p), motion (p), fxPage (p), turbPage (p)
     {
         logo.onClick = [this] { about.setVisible (true); about.toFront (false); };
         addAndMakeVisible (logo);
@@ -539,15 +688,20 @@ public:
         addAndMakeVisible (userBox);
         fillUser();
         for (int m = 0; m < kMacros; ++m) { macros[(size_t) m] = std::make_unique<MacroKnob> (p, m); addAndMakeVisible (*macros[(size_t) m]); }
-        for (int t = 0; t < 3; ++t)
+        varvKnob.attach (p.apvts, "varv", "VARVTAL");
+        varvKnob.setAccent (concrete);
+        varvKnob.slider.setTooltip (U ("VARVTAL: varva upp hela synten med en ratt. Mer på fliken TURBINEN."));
+        addAndMakeVisible (varvKnob);
+        for (int t = 0; t < 4; ++t)
         {
-            tabs[t].setButtonText (juce::StringArray { "MOTOR", U ("RÖRELSE"), "EFFEKTER" }[t]);
+            tabs[t].setButtonText (juce::StringArray { "MOTOR", U ("RÖRELSE"), "EFFEKTER", "TURBINEN" }[t]);
+            tabs[t].getProperties().set ("flik", t);
             tabs[t].setRadioGroupId (77);
             tabs[t].setClickingTogglesState (true);
             tabs[t].onClick = [this, t] { showPage (t); };
             addAndMakeVisible (tabs[t]);
         }
-        addChildComponent (motor); addChildComponent (motion); addChildComponent (fxPage);
+        addChildComponent (motor); addChildComponent (motion); addChildComponent (fxPage); addChildComponent (turbPage);
         tabs[0].setToggleState (true, juce::dontSendNotification);
         showPage (0);
         addChildComponent (about);
@@ -561,12 +715,12 @@ public:
     void setupDemo()
     {
         spinBtn.setVisible (false); saveBtn.setVisible (false); // köpknappen sitter där
-        demoLocked = { &userBox, &allBtn, &undoBtn, &motor, &motion, &fxPage };
+        demoLocked = { &userBox, &allBtn, &undoBtn, &motor, &motion, &fxPage, &turbPage };
         const auto tip = U ("Finns i fullversionen");
         for (auto* c : demoLocked)
         {
             c->setEnabled (false);
-            c->setAlpha (c == &motor || c == &motion || c == &fxPage ? 0.55f : 0.35f);
+            c->setAlpha (c == &motor || c == &motion || c == &fxPage || c == &turbPage ? 0.55f : 0.35f);
             if (auto* t = dynamic_cast<juce::SettableTooltipClient*> (c)) t->setTooltip (tip);
         }
         buyBtn.setButtonText (U ("KÖP FULLVERSION"));
@@ -584,7 +738,7 @@ public:
         {
             if (! c->isVisible() || c->getWidth() < 12) continue;
             const auto b = c->getBounds().toFloat();
-            const bool page = c == &motor || c == &motion || c == &fxPage;
+            const bool page = c == &motor || c == &motion || c == &fxPage || c == &turbPage;
             const float w = page ? 16.0f : 8.0f, h = page ? 12.0f : 6.0f;
             juce::Rectangle<float> body (b.getRight() - w - (page ? 14.0f : 1.0f), b.getY() + (page ? 14.0f : 5.0f), w, h);
             g.setColour (sodium);
@@ -614,14 +768,16 @@ public:
         auto mr = juce::Rectangle<int> (12, 70, 1076, 88);
         macroArea = mr;
         auto inner = mr.reduced (14, 6).withTrimmedLeft (70);
+        varvArea = inner.removeFromRight (104);
+        varvKnob.setBounds (varvArea.withSizeKeepingCentre (76, 74));
         const int w = inner.getWidth() / kMacros;
         for (auto& m : macros) m->setBounds (inner.removeFromLeft (w).withSizeKeepingCentre (70, 72));
-        for (int t = 0; t < 3; ++t) tabs[t].setBounds (12 + t * 112, 166, 106, 26);
+        for (int t = 0; t < 4; ++t) tabs[t].setBounds (12 + t * 112, 166, 106, 26);
         allBtn.setBounds (902, 166, 110, 26);
         undoBtn.setBounds (1016, 166, 72, 26);
         buyBtn.setBounds (700, 14, 178, 36); // demo: i stället för SNURRA och SPARA
         const auto page = juce::Rectangle<int> (5, 198, 1090, 516);
-        motor.setBounds (page); motion.setBounds (page); fxPage.setBounds (page);
+        motor.setBounds (page); motion.setBounds (page); fxPage.setBounds (page); turbPage.setBounds (page);
         about.setBounds (getLocalBounds());
     }
 
@@ -630,6 +786,8 @@ public:
         g.fillAll (ground);
         drawPanel (g, macroArea, {}, {});
         label (g, macroArea.reduced (14, 0).withWidth (70), "MAKRON", sodium, 12.0f);
+        g.setColour (line);
+        g.drawVerticalLine (varvArea.getX() - 4, (float) macroArea.getY() + 12, (float) macroArea.getBottom() - 12);
         // nivå och röster
         g.setColour (raised); g.fillRoundedRectangle (meterArea.toFloat(), 4.0f);
         const float m = juce::jlimit (0.0f, 1.0f, proc.synth.meter.load());
@@ -642,7 +800,7 @@ public:
 private:
     void showPage (int t)
     {
-        motor.setVisible (t == 0); motion.setVisible (t == 1); fxPage.setVisible (t == 2);
+        motor.setVisible (t == 0); motion.setVisible (t == 1); fxPage.setVisible (t == 2); turbPage.setVisible (t == 3);
     }
     void fillPresets()
     {
@@ -710,6 +868,7 @@ private:
         logo.spin += 0.02f + 0.25f * proc.synth.meter.load();
         logo.repaint();
         repaint (meterArea);
+        if (turbPage.isVisible()) turbPage.tick();
     }
 
     TurbinProcessor& proc;
@@ -719,12 +878,14 @@ private:
     std::vector<juce::Component*> demoLocked;
     juce::TextButton prevBtn { "<" }, nextBtn { ">" }, spinBtn { "SNURRA" }, saveBtn { "SPARA" }, allBtn { "SLUMPA ALLT" }, undoBtn { sprak::trU ("ÅNGRA") };
     std::array<std::unique_ptr<MacroKnob>, kMacros> macros;
-    juce::TextButton tabs[3];
+    juce::TextButton tabs[4];
     MotorPage motor;
     MotionPage motion;
     FxPage fxPage;
-    AboutOverlay about { "TURBIN", U ("kraftverket i Maskinhallen") + " · v1.1" };
-    juce::Rectangle<int> meterArea, macroArea;
+    TurbinPage turbPage;
+    Knob varvKnob;
+    AboutOverlay about { "TURBIN", U ("kraftverket i Maskinhallen") + " · v2.0" };
+    juce::Rectangle<int> meterArea, macroArea, varvArea;
     juce::Array<juce::File> userFiles;
     int lastVersion = -1;
 };

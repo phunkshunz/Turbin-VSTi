@@ -17,7 +17,7 @@ constexpr int kSteps = 16;
 
 // ------------------------------------------------------------ modulering
 enum Src { SrcAv = 0, SrcEnv2, SrcEnv3, SrcLfo1, SrcLfo2, SrcSteg, SrcVel, SrcKey, SrcModhjul, SrcTryck, SrcSlump, SrcAmp,
-           SrcMakro1, kNumSrc = SrcMakro1 + kMacros };
+           SrcMakro1, SrcVarvtal = SrcMakro1 + kMacros, kNumSrc };
 enum Dst { DstAv = 0, DstAPos, DstATon, DstANiva, DstAVrid, DstBPos, DstBTon, DstBNiva, DstBVrid, DstNavMangd, DstNavKvot, DstBtillA,
            DstBrus, DstF1Cut, DstF1Res, DstF2Cut, DstF2Res, DstDriv, DstPan, DstVolym, DstLfo1Hast, DstLfo2Hast, DstDetune, DstTonhojd,
            DstChorus, DstDelay, DstReverb, kNumDst };
@@ -25,7 +25,7 @@ enum Dst { DstAv = 0, DstAPos, DstATon, DstANiva, DstAVrid, DstBPos, DstBTon, Ds
 inline const char* srcName (int i)
 {
     static const char* n[] = { "AV", "ENV 2", "ENV 3", "LFO 1", "LFO 2", "STEGVERK", "ANSLAG", "TANGENT", "MODHJUL", "TRYCK", "SLUMP", "AMP-ENV",
-                               "MAKRO 1", "MAKRO 2", "MAKRO 3", "MAKRO 4", "MAKRO 5", "MAKRO 6", "MAKRO 7", "MAKRO 8" };
+                               "MAKRO 1", "MAKRO 2", "MAKRO 3", "MAKRO 4", "MAKRO 5", "MAKRO 6", "MAKRO 7", "MAKRO 8", "VARVTAL" };
     return n[juce::jlimit (0, kNumSrc - 1, i)];
 }
 inline const char* dstName (int i)
@@ -69,6 +69,7 @@ struct Params
     int dlTime = 2; float dlFb = 0.35f, dlTone = 0.5f, dlMix = 0.0f; bool pingpong = true;
     float rvSize = 0.6f, rvDamp = 0.5f, rvMix = 0.0f;
     float width = 1.0f, master = 1.0f;
+    float varv = 0.0f;   // VARVTAL just nu (källa för sladdarna)
 };
 
 inline double syncBeats (int i)   // LFO-synk: 0 = fri
@@ -398,6 +399,7 @@ public:
         float gsrc[kNumSrc] {};
         gsrc[SrcModhjul] = modWheel; gsrc[SrcTryck] = pressure;
         for (int m = 0; m < kMacros; ++m) gsrc[SrcMakro1 + m] = p.macro[m];
+        gsrc[SrcVarvtal] = p.varv;
         {
             const double sb = stepBeats (p.stepRate);
             const int len = juce::jlimit (1, kSteps, p.stepLen);
@@ -502,7 +504,7 @@ public:
 private:
     bool isGlobalSrc (int s, const Params& p) const
     {
-        if (s == SrcModhjul || s == SrcTryck || s == SrcSteg || s >= SrcMakro1) return true;
+        if (s == SrcModhjul || s == SrcTryck || s == SrcSteg || s >= SrcMakro1) return true;   // makron och VARVTAL
         if (s == SrcLfo1 || s == SrcLfo2) return ! p.lfo[s - SrcLfo1].retrig;
         return false;
     }
