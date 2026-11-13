@@ -39,12 +39,13 @@ jobs:
           cd dist && ditto -c -k --keepParent TURBIN-DEMO TURBIN-DEMO-macOS.zip
           ls -la
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: TURBIN-DEMO-macOS
-          path: dist/TURBIN-DEMO-macOS.zip
-
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view demo-senaste -R ${{ github.repository }} >/dev/null 2>&1 || gh release create demo-senaste -R ${{ github.repository }} --target ${{ github.sha }} --prerelease --title demo-senaste --notes "Byggs för hand." || sleep 10
+          gh release upload demo-senaste dist/TURBIN-DEMO-macOS.zip --clobber -R ${{ github.repository }}
   windows:
     runs-on: windows-2022
     steps:
@@ -66,12 +67,13 @@ jobs:
           (Get-Content scripts/installera.bat) -replace 'TURBIN\.vst3', 'TURBIN-DEMO.vst3' -replace 'Klart! TURBIN', 'Klart! TURBIN-DEMO' | Set-Content dist/TURBIN-DEMO/installera.bat
           Compress-Archive -Path dist/TURBIN-DEMO -DestinationPath dist/TURBIN-DEMO-Windows.zip
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: TURBIN-DEMO-Windows
-          path: dist/TURBIN-DEMO-Windows.zip
-
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view demo-senaste -R ${{ github.repository }} >/dev/null 2>&1 || gh release create demo-senaste -R ${{ github.repository }} --target ${{ github.sha }} --prerelease --title demo-senaste --notes "Byggs för hand." || sleep 10
+          gh release upload demo-senaste dist/TURBIN-DEMO-Windows.zip --clobber -R ${{ github.repository }}
   linux:
     runs-on: ubuntu-22.04
     steps:
@@ -97,12 +99,13 @@ jobs:
           chmod +x dist/TURBIN-DEMO/installera-linux.sh
           cd dist && zip -r -y TURBIN-DEMO-Linux.zip TURBIN-DEMO
 
-      - uses: actions/upload-artifact@v4
-        with:
-          retention-days: 3
-          name: TURBIN-DEMO-Linux
-          path: dist/TURBIN-DEMO-Linux.zip
-
+      - name: Ladda upp till releasen demo-senaste
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view demo-senaste -R ${{ github.repository }} >/dev/null 2>&1 || gh release create demo-senaste -R ${{ github.repository }} --target ${{ github.sha }} --prerelease --title demo-senaste --notes "Byggs för hand." || sleep 10
+          gh release upload demo-senaste dist/TURBIN-DEMO-Linux.zip --clobber -R ${{ github.repository }}
   # Lägger zipparna på grenen demo-zips, så att de kan flyttas till hemsidan
   zips:
     needs: [macos, windows, linux]
