@@ -191,6 +191,65 @@ int main()
         check (count == 24 && loud == 24 && pk <= 1.0f, "alla DUB-ljud låter, inga toppar");
     }
 
+    // ---- HALLEN: av = exakt orört, på = svans i ackordets ton, inga toppar
+    {
+        TurbinProcessor a, b, c;
+        for (auto* p : { &a, &b, &c }) { p->setRateAndBufferSizeDetails (48000.0, 512); p->prepareToPlay (48000.0, 512); }
+        b.setParam ("hall_tid", 0.9f);   // tid utan HALLEN = fortfarande orört
+        c.setParam ("hallen", 0.8f); c.setParam ("hall_tid", 0.8f);
+        const auto ra = play (a, 1.0f), rb = play (b, 1.0f), rc = play (c, 1.0f);
+        bool same = true;
+        for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < ra.getNumSamples(); ++i) same = same && ra.getSample (ch, i) == rb.getSample (ch, i);
+        check (same, "HALLEN av: ljudet exakt som förut");
+        double diff = 0; for (int i = 0; i < ra.getNumSamples(); ++i) diff += std::abs (rc.getSample (0, i) - ra.getSample (0, i));
+        std::printf ("HALLEN   skillnad %.1f, topp %.2f\n", diff, peakOf (rc));
+        check (diff > 10.0, "HALLEN hörs");
+        check (peakOf (rc) <= 1.0f, "HALLEN: ingen topp över 0 dBFS");
+        // stämningen: ett A (220 Hz) i HALLEN ska ringa på A, inte på ett annat ljud
+        Hallen h; h.prepare (48000.0); h.setNotes ({ 57 });
+        std::vector<float> L (48000, 0.0f), R (48000, 0.0f);
+        uint32_t r = 1; for (int i = 0; i < 480; ++i) { r = r * 1664525u + 1013904223u; L[(size_t) i] = R[(size_t) i] = ((float) (r >> 9) / 4194304.0f - 1.0f) * 0.5f; }
+        h.process (L.data(), R.data(), 48000, 1.0f, 0.7f, 0.5f);
+        auto energyAt = [&] (double f) { double re = 0, im = 0; for (int i = 4800; i < 48000; ++i) { re += L[(size_t) i] * std::cos (2 * M_PI * f * i / 48000.0); im += L[(size_t) i] * std::sin (2 * M_PI * f * i / 48000.0); } return re * re + im * im; };
+        const double onA = energyAt (220.0), offA = energyAt (247.0);
+        std::printf ("HALLEN   på A %.3g, bredvid %.3g\n", onA, offA);
+        check (onA > offA * 10.0, "HALLEN ringer i ackordets ton");
+    }
+
+    // ---- NÖDSTOPP: tonen sjunker och tystnar, kommer tillbaka och är sedan exakt som utan
+    {
+        Nodstopp ns; ns.prepare (48000.0);
+        const int bs = 256; double ph = 0; bool fin = true; float maxJump = 0, prevL = 0;
+        std::vector<float> L (bs), R (bs);
+        int stoppedBlocks = 0; bool backExact = true;
+        for (int blk = 0; blk < 48000 * 3 / bs; ++blk)
+        {
+            for (int i = 0; i < bs; ++i) { L[(size_t) i] = R[(size_t) i] = 0.5f * (float) std::sin (ph); ph += 2 * M_PI * 220.0 / 48000.0; }
+            std::vector<float> dry = L;
+            const bool hold = blk >= 40 && blk < 300;
+            ns.process (L.data(), R.data(), bs, hold, 0.5f);
+            for (int i = 0; i < bs; ++i) { fin = fin && std::isfinite (L[(size_t) i]); maxJump = std::max (maxJump, std::abs (L[(size_t) i] - prevL)); prevL = L[(size_t) i]; }
+            if (ns.now() == Nodstopp::Stopped) ++stoppedBlocks;
+            if (blk > 450) for (int i = 0; i < bs; ++i) backExact = backExact && L[(size_t) i] == dry[(size_t) i];
+        }
+        std::printf ("NÖDSTOPP stilla %d block, största hopp %.3f\n", stoppedBlocks, maxJump);
+        check (fin && stoppedBlocks > 50, "NÖDSTOPP: turbinen stannar");
+        check (backExact, "NÖDSTOPP släppt: tillbaka exakt som förut");
+        check (maxJump < 0.2f, "NÖDSTOPP: inga klick");
+    }
+
+    // ---- ÖVERVARV: tonen går upp när knappen hålls och tillbaka när den släpps
+    {
+        TurbinProcessor p; p.setRateAndBufferSizeDetails (48000.0, 512); p.prepareToPlay (48000.0, 512);
+        p.setParam ("overvarv", 1.0f);
+        play (p, 1.5f);
+        const float up = p.synth.tonOff;
+        p.setParam ("overvarv", 0.0f);
+        play (p, 2.0f);
+        std::printf ("ÖVERVARV %.1f halvtoner upp, sedan %.2f\n", up, p.synth.tonOff);
+        check (up > 9.0f && p.synth.tonOff < 0.05f, "ÖVERVARV skriker upp och kommer tillbaka");
+    }
+
     std::printf ("\n%s\n", failures ? "FEL" : "ALL OK");
     return failures ? 1 : 0;
 }

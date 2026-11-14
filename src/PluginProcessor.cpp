@@ -17,6 +17,8 @@ TurbinProcessor::TurbinProcessor()
     {
         const char* ids[8] = { "varv", "trog", "ack", "ack_rytm", "ack_vandra", "ack_sprid", "ack_liv", "ack_sjalv" };
         for (int i = 0; i < 8; ++i) pv[i] = apvts.getRawParameterValue (ids[i]);
+        const char* hid[6] = { "hallen", "hall_tid", "hall_ljus", "nodstopp", "overvarv", "nod_tid" };
+        for (int i = 0; i < 6; ++i) ph[i] = apvts.getRawParameterValue (hid[i]);
     }
     applyPreset (isDemo ? demoPresets().front() : 1);   // första basen, så att det låter direkt
     undoStack.clear();
@@ -36,6 +38,9 @@ void TurbinProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     ackord.reset();
     varvtal.now = pv[0] != nullptr ? pv[0]->load() : 0.0f;
     synth.prepare (sampleRate, maxBlock);
+    hallen.prepare (sampleRate);
+    nodstopp.prepare (sampleRate);
+    overvarv.ton = 0; heldNote.fill (false); chordNow.reserve (128);
     setLatencySamples (Synth::latency());
 }
 
@@ -61,7 +66,12 @@ void TurbinProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     const double beatsPerSample = bpm / 60.0 / getSampleRate();
 
     // VARVTAL: med tröghet, lagt ovanpå ljudet
-    varvtal.tick (pv[0]->load(), pv[1]->load(), n, getSampleRate());
+    // ÖVERVARV: VARVTAL i botten (snabbt) och tonen skriker uppåt så länge knappen hålls
+    const bool over = ph[4]->load() > 0.5f;
+    const float nodSec = (float) (nodTidBeats ((int) ph[5]->load()) * 60.0 / bpm);
+    overvarv.tick (over, nodSec, n, getSampleRate());
+    synth.tonOff = overvarv.ton;
+    varvtal.tick (over ? 1.0f : pv[0]->load(), over ? 0.05f : pv[1]->load(), n, getSampleRate());
     Varvtal::apply (params, varvtal.now);
     varvNow.store (varvtal.now);
 
@@ -88,16 +98,32 @@ void TurbinProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         render (pos, at);
         pos = at;
         const auto m = meta.getMessage();
-        if (m.isNoteOn()) synth.noteOn (params, m.getNoteNumber(), m.getFloatVelocity());
-        else if (m.isNoteOff()) synth.noteOff (params, m.getNoteNumber());
+        if (m.isNoteOn()) { synth.noteOn (params, m.getNoteNumber(), m.getFloatVelocity()); heldNote[(size_t) m.getNoteNumber()] = true; chordDirty = true; }
+        else if (m.isNoteOff()) { synth.noteOff (params, m.getNoteNumber()); heldNote[(size_t) m.getNoteNumber()] = false; }
         else if (m.isPitchWheel()) synth.bend = (float) (m.getPitchWheelValue() - 8192) / 8192.0f;
         else if (m.isController() && m.getControllerNumber() == 1) synth.modWheel = (float) m.getControllerValue() / 127.0f;
         else if (m.isController() && m.getControllerNumber() == 64) synth.sustain (m.getControllerValue() >= 64);
         else if (m.isChannelPressure()) synth.pressure = (float) m.getChannelPressureValue() / 127.0f;
         else if (m.isAftertouch()) synth.pressure = (float) m.getAfterTouchValue() / 127.0f;
-        else if (m.isAllNotesOff() || m.isAllSoundOff()) synth.allOff();
+        else if (m.isAllNotesOff() || m.isAllSoundOff()) { synth.allOff(); heldNote.fill (false); }
     }
     render (pos, n);
+
+    // HALLEN: stäms efter tonerna som spelas (nya toner byter ackord, släppta behåller det)
+    if (chordDirty)
+    {
+        chordDirty = false;
+        chordNow.clear();
+        for (int k = 0; k < 128 && chordNow.size() < 6; ++k) if (heldNote[(size_t) k]) chordNow.push_back (k);
+        hallen.setNotes (chordNow);
+    }
+    if (buffer.getNumChannels() >= 2)
+    {
+        auto* L = buffer.getWritePointer (0); auto* R = buffer.getWritePointer (1);
+        hallen.process (L, R, n, ph[0]->load(), ph[1]->load(), ph[2]->load());
+        nodstopp.process (L, R, n, ph[3]->load() > 0.5f, nodSec);
+    }
+    nodState.store ((int) nodstopp.now() != 0 ? 1 : (over ? 2 : 0), std::memory_order_relaxed);
     if (buffer.getNumChannels() == 1)
         buffer.applyGain (0.7f);
 }

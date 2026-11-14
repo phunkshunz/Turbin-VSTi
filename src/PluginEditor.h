@@ -13,7 +13,7 @@ public:
     explicit TurbinEditor (TurbinProcessor&);
     ~TurbinEditor() override;
     void resized() override;
-    static constexpr int kW = 1100, kH = 720;
+    static constexpr int kW = 1100, kH = 640;
     TurbinProcessor& proc;
 
 private:

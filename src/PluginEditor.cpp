@@ -210,6 +210,35 @@ private:
 } // namespace
 
 // ---------------------------------------------------------------- sidorna
+static constexpr int kPageH = 464;   // sidornas höjd (kompakt panel 1100 × 640)
+
+// Håll inne = på, släpp = av (NÖDSTOPP, ÖVERVARV). Går också att automatisera.
+class HoldButton : public juce::TextButton
+{
+public:
+    HoldButton (juce::AudioProcessorValueTreeState& s, const juce::String& id, const juce::String& text, juce::Colour c) : param (s.getParameter (id)), col (c)
+    {
+        setButtonText (text);
+        setColour (juce::TextButton::buttonColourId, raised);
+        setColour (juce::TextButton::buttonOnColourId, c);
+        setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        onStateChange = [this]
+        {
+            const bool down = isDown();
+            if (down == held || param == nullptr) return;
+            held = down;
+            if (down) param->beginChangeGesture();
+            param->setValueNotifyingHost (down ? 1.0f : 0.0f);
+            if (! down) param->endChangeGesture();
+        };
+    }
+    void sync() { const bool on = param != nullptr && param->getValue() > 0.5f; if (on != getToggleState()) setToggleState (on, juce::dontSendNotification); }
+private:
+    juce::RangedAudioParameter* param;
+    juce::Colour col;
+    bool held = false;
+};
+
 class Page : public juce::Component
 {
 public:
@@ -327,49 +356,49 @@ public:
     {
         for (int o = 0; o < 2; ++o)
         {
-            auto r = juce::Rectangle<int> (0, o * 258, 430, 250);
+            auto r = juce::Rectangle<int> (0, o * 236, 430, 228);
             oc[o]->setBounds (r);
-            auto in = r.reduced (10, 8).withTrimmedTop (22);
-            auto top = in.removeFromTop (88);
+            auto in = r.reduced (10, 6).withTrimmedTop (22);
+            auto top = in.removeFromTop (78);
             (o == 0 ? waveA : waveB).setBounds (top.removeFromLeft (190));
             top.removeFromLeft (8);
             tab[o]->setBounds (top.removeFromTop (24).withWidth (212));
             top.removeFromTop (6);
             warp[o]->setBounds (top.removeFromTop (24).withWidth (82));
-            ok[o][0]->setBounds (r.getX() + 298, r.getY() + 58, 58, 62);
-            ok[o][1]->setBounds (r.getX() + 360, r.getY() + 58, 58, 62);
-            in.removeFromTop (6);
+            ok[o][0]->setBounds (r.getX() + 298, r.getY() + 50, 58, 62);
+            ok[o][1]->setBounds (r.getX() + 360, r.getY() + 50, 58, 62);
+            in.removeFromTop (4);
             row (in.removeFromTop (64), { ok[o][2], ok[o][3], ok[o][4], ok[o][5], ok[o][6], ok[o][7], ok[o][8] });
         }
-        auto mc = juce::Rectangle<int> (440, 0, 320, 516);
-        navCard->setBounds (mc.removeFromTop (110));
-        row (navCard->getBounds().reduced (12, 0).withTrimmedTop (32).withHeight (66), { nav[0], nav[1], nav[2], nav[3] }, 74);
+        auto mc = juce::Rectangle<int> (440, 0, 320, kPageH);
+        navCard->setBounds (mc.removeFromTop (98));
+        row (navCard->getBounds().reduced (12, 0).withTrimmedTop (28).withHeight (66), { nav[0], nav[1], nav[2], nav[3] }, 74);
         mc.removeFromTop (8);
-        auto bd = mc.removeFromTop (110);
+        auto bd = mc.removeFromTop (98);
         brusCard->setBounds (bd.removeFromLeft (150));
-        row (brusCard->getBounds().reduced (10, 0).withTrimmedTop (32).withHeight (66), { brus[0], brus[1] }, 64);
+        row (brusCard->getBounds().reduced (10, 0).withTrimmedTop (28).withHeight (66), { brus[0], brus[1] }, 64);
         bd.removeFromLeft (8);
         drivCard->setBounds (bd);
-        drivTyp->setBounds (bd.getX() + 12, bd.getY() + 36, 80, 24);
-        driv->setBounds (bd.getX() + 98, bd.getY() + 34, 58, 62);
+        drivTyp->setBounds (bd.getX() + 12, bd.getY() + 34, 80, 24);
+        driv->setBounds (bd.getX() + 98, bd.getY() + 30, 58, 62);
         mc.removeFromTop (8);
         rostCard->setBounds (mc);
         rostLage->setBounds (mc.getX() + 12, mc.getY() + 36, 110, 24);
-        row (mc.reduced (12, 0).withTrimmedTop (72).withHeight (66), { rost[0], rost[1], rost[2] }, 74);
-        row (mc.reduced (12, 0).withTrimmedTop (150).withHeight (66), { rost[3], rost[4] }, 74);
+        row (mc.reduced (12, 0).withTrimmedTop (68).withHeight (66), { rost[0], rost[1], rost[2] }, 74);
+        row (mc.reduced (12, 0).withTrimmedTop (142).withHeight (66), { rost[3], rost[4] }, 74);
 
-        auto rc = juce::Rectangle<int> (770, 0, 320, 516);
+        auto rc = juce::Rectangle<int> (770, 0, 320, kPageH);
         for (int f = 0; f < 2; ++f)
         {
-            auto c = rc.removeFromTop (150);
+            auto c = rc.removeFromTop (136);
             fc[f]->setBounds (c);
             ftyp[f]->setBounds (c.getRight() - 118, c.getY() + 6, 106, 22);
-            row (c.reduced (12, 0).withTrimmedTop (40).withHeight (66), { fk[f][0], fk[f][1], fk[f][2], fk[f][3] }, 74);
+            row (c.reduced (12, 0).withTrimmedTop (34).withHeight (66), { fk[f][0], fk[f][1], fk[f][2], fk[f][3] }, 74);
             rc.removeFromTop (8);
         }
-        rutt->setBounds (fc[1]->getX() + 12, fc[1]->getBottom() - 30, 110, 22);
+        rutt->setBounds (fc[1]->getX() + 12, fc[1]->getBottom() - 28, 110, 22);
         ampCard->setBounds (rc);
-        row (rc.reduced (12, 0).withTrimmedTop (40).withHeight (66), { amp[0], amp[1], amp[2], amp[3] }, 74);
+        row (rc.reduced (12, 0).withTrimmedTop (36).withHeight (66), { amp[0], amp[1], amp[2], amp[3] }, 74);
         // filtertypen flyttas vänster om tärningen
         for (int f = 0; f < 2; ++f) ftyp[f]->setBounds (fc[f]->getRight() - 146, fc[f]->getY() + 6, 106, 22);
         placeDice();
@@ -412,36 +441,36 @@ public:
     }
     void resized() override
     {
-        auto top = juce::Rectangle<int> (0, 0, 1090, 112);
+        auto top = juce::Rectangle<int> (0, 0, 1090, 104);
         const int w = (1090 - 24) / 4;
         e2Card->setBounds (top.removeFromLeft (w)); top.removeFromLeft (8);
-        row (e2Card->getBounds().reduced (8, 0).withTrimmedTop (34).withHeight (66), { e2[0], e2[1], e2[2], e2[3] }, 64);
+        row (e2Card->getBounds().reduced (8, 0).withTrimmedTop (30).withHeight (66), { e2[0], e2[1], e2[2], e2[3] }, 64);
         e3Card->setBounds (top.removeFromLeft (w)); top.removeFromLeft (8);
-        row (e3Card->getBounds().reduced (8, 0).withTrimmedTop (34).withHeight (66), { e3[0], e3[1], e3[2], e3[3] }, 64);
+        row (e3Card->getBounds().reduced (8, 0).withTrimmedTop (30).withHeight (66), { e3[0], e3[1], e3[2], e3[3] }, 64);
         e3loop->setBounds (e3Card->getRight() - 90, e3Card->getY() + 7, 50, 20);
         for (int l = 0; l < 2; ++l)
         {
             lc[l]->setBounds (top.removeFromLeft (w)); top.removeFromLeft (8);
             auto c = lc[l]->getBounds();
-            lform[l]->setBounds (c.getX() + 10, c.getY() + 34, 112, 22);
-            lsync[l]->setBounds (c.getX() + 10, c.getY() + 62, 112, 22);
-            lhast[l]->setBounds (c.getX() + 128, c.getY() + 32, 58, 62);
+            lform[l]->setBounds (c.getX() + 10, c.getY() + 32, 112, 22);
+            lsync[l]->setBounds (c.getX() + 10, c.getY() + 60, 112, 22);
+            lhast[l]->setBounds (c.getX() + 128, c.getY() + 30, 58, 62);
             lom[l]->setBounds (c.getRight() - 110, c.getY() + 7, 70, 20);
         }
-        auto st = juce::Rectangle<int> (0, 120, 1090, 140);
+        auto st = juce::Rectangle<int> (0, 112, 1090, 126);
         stepCard->setBounds (st);
-        steps.setBounds (st.getX() + 12, st.getY() + 30, 860, 100);
-        stepTakt->setBounds (st.getX() + 884, st.getY() + 34, 80, 22);
-        stepLen->setBounds (st.getX() + 884, st.getY() + 62, 58, 66);
-        stepGlid->setBounds (st.getX() + 948, st.getY() + 62, 58, 66);
-        auto mt = juce::Rectangle<int> (0, 268, 1090, 248);
+        steps.setBounds (st.getX() + 12, st.getY() + 28, 860, 90);
+        stepTakt->setBounds (st.getX() + 884, st.getY() + 30, 80, 22);
+        stepLen->setBounds (st.getX() + 884, st.getY() + 56, 58, 64);
+        stepGlid->setBounds (st.getX() + 948, st.getY() + 56, 58, 64);
+        auto mt = juce::Rectangle<int> (0, 246, 1090, kPageH - 246);
         matCard->setBounds (mt);
-        auto in = mt.reduced (10, 8).withTrimmedTop (24);
+        auto in = mt.reduced (10, 6).withTrimmedTop (20);
         auto left = in.removeFromLeft (in.getWidth() / 2 - 6); in.removeFromLeft (12);
         for (int i = 0; i < kSlots; ++i)
         {
             auto& col = i < 8 ? left : in;
-            slots[(size_t) i]->setBounds (col.removeFromTop (26));
+            slots[(size_t) i]->setBounds (col.removeFromTop (23));
         }
         placeDice();
     }
@@ -468,24 +497,31 @@ public:
         rvCard = &card ("REVERB", U ("åttalinjers rum"));
         rv[0] = &knob ("rv_storlek", "STORLEK", concrete); rv[1] = &knob ("rv_damp", U ("DÄMPNING"), concrete); rv[2] = &knob ("rv_mix", "MIX", concrete);
         mCard = &card ("MASTER", U ("golvgaranti: limiter vid −0,3 dBFS"));
+        hallCard = &card ("HALLEN", U ("rum stämt efter ackordet"));
+        hall[0] = &knob ("hallen", "HALLEN", concrete, U ("Ett rum som ringer på tonerna du spelar. Svansen hamnar alltid i tonart, även när ackordet byts. 0 = av."));
+        hall[1] = &knob ("hall_tid", "TID", concrete, U ("Hur länge hallen ringer: från en kort smäll till åtta sekunder."));
+        hall[2] = &knob ("hall_ljus", "LJUS", concrete, U ("Mörk betong eller ljus plåt."));
         dice (*chCard, "chorus", cold); dice (*dlCard, "delay", sodium); dice (*rvCard, "reverb", concrete);
         ms[0] = &knob ("bredd", "BREDD", steel); ms[1] = &knob ("master", "MASTER", steel);
     }
     void resized() override
     {
-        auto r = juce::Rectangle<int> (0, 0, 1090, 160);
+        auto r = juce::Rectangle<int> (0, 0, 1090, 140);
         const int w = (1090 - 24) / 4;
         chCard->setBounds (r.removeFromLeft (w)); r.removeFromLeft (8);
-        row (chCard->getBounds().reduced (12, 0).withTrimmedTop (50).withHeight (66), { ch[0], ch[1], ch[2] }, 80);
+        row (chCard->getBounds().reduced (12, 0).withTrimmedTop (44).withHeight (66), { ch[0], ch[1], ch[2] }, 80);
         dlCard->setBounds (r.removeFromLeft (w)); r.removeFromLeft (8);
-        dlTid->setBounds (dlCard->getX() + 12, dlCard->getY() + 34, 80, 22);
-        pp->setBounds (dlCard->getX() + 98, dlCard->getY() + 34, 90, 22);
-        row (dlCard->getBounds().reduced (12, 0).withTrimmedTop (70).withHeight (66), { dl[0], dl[1], dl[2] }, 80);
+        dlTid->setBounds (dlCard->getX() + 12, dlCard->getY() + 30, 80, 22);
+        pp->setBounds (dlCard->getX() + 98, dlCard->getY() + 30, 90, 22);
+        row (dlCard->getBounds().reduced (12, 0).withTrimmedTop (60).withHeight (66), { dl[0], dl[1], dl[2] }, 80);
         rvCard->setBounds (r.removeFromLeft (w)); r.removeFromLeft (8);
-        row (rvCard->getBounds().reduced (12, 0).withTrimmedTop (50).withHeight (66), { rv[0], rv[1], rv[2] }, 80);
+        row (rvCard->getBounds().reduced (12, 0).withTrimmedTop (44).withHeight (66), { rv[0], rv[1], rv[2] }, 80);
         mCard->setBounds (r);
-        row (mCard->getBounds().reduced (12, 0).withTrimmedTop (50).withHeight (66), { ms[0], ms[1] }, 80);
-        helpArea = { 0, 176, 1090, 300 };
+        row (mCard->getBounds().reduced (12, 0).withTrimmedTop (44).withHeight (66), { ms[0], ms[1] }, 80);
+        hallCard->setBounds (0, 148, w * 2 + 8, 112);
+        row (hallCard->getBounds().reduced (12, 0).withTrimmedTop (36).withHeight (66), { hall[0], hall[1], hall[2] }, 90);
+        hallHelp = hallCard->getBounds().withTrimmedLeft (300).reduced (8, 30);
+        helpArea = { 0, 272, 1090, 180 };
         placeDice();
     }
     void paint (juce::Graphics& g) override
@@ -497,8 +533,15 @@ public:
                           helpArea.reduced (12, 0), juce::Justification::topLeft, 6);
     }
 private:
-    Card *chCard {}, *dlCard {}, *rvCard {}, *mCard {};
-    Knob *ch[3] {}, *dl[3] {}, *rv[3] {}, *ms[2] {};
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (11.5f));
+        g.drawFittedText (U ("HALLEN lyssnar på tonerna du spelar och ringer på dem. Spelar ACKORDMASKINEN ett nytt ackord glider hallen med."), hallHelp, juce::Justification::centredLeft, 3, 1.0f);
+    }
+    Card *chCard {}, *dlCard {}, *rvCard {}, *mCard {}, *hallCard {};
+    Knob *ch[3] {}, *dl[3] {}, *rv[3] {}, *ms[2] {}, *hall[3] {};
+    juce::Rectangle<int> hallHelp;
     ParamCombo* dlTid {};
     ParamToggle* pp {};
     juce::Rectangle<int> helpArea;
@@ -603,28 +646,42 @@ public:
         sjalv = &toggle ("ack_sjalv", U ("SJÄLV"), U ("Spelar sig själv när låten går, även utan tangenter. Använder senaste tonen du spelade."));
         addAndMakeVisible (vy);
         dice (*ackCard, "ackord", cold);
+        nodCard = &card (U ("NÖDSTOPP"), U ("håll inne knapparna"));
+        nodBtn = std::make_unique<HoldButton> (p.apvts, "nodstopp", U ("NÖDSTOPP"), juce::Colour (0xffd8452e));
+        nodBtn->setTooltip (U ("Håll inne: turbinen tappar varvet och stannar, som ett band som stoppar. Släpp: den varvar upp och glider in igen."));
+        overBtn = std::make_unique<HoldButton> (p.apvts, "overvarv", U ("ÖVERVARV"), sodium);
+        overBtn->setTooltip (U ("Håll inne: tonen skriker uppåt en oktav och VARVTAL går i botten. Släpp: tillbaka."));
+        addAndMakeVisible (*nodBtn); addAndMakeVisible (*overBtn);
+        nodTid = &combo ("nod_tid", U ("Hur lång tid nödstoppet och övervarvet tar, i takt med låten."));
     }
     void tick()
     {
+        nodBtn->sync(); overBtn->sync();
         flakt.speed = proc.varvNow.load();
         flakt.advance();
         vy.repaint();
     }
     void resized() override
     {
-        varvCard->setBounds (0, 0, 420, 320);
-        varv->setBounds (24, 50, 170, 190);
-        flakt.setBounds (228, 54, 170, 170);
-        trog->setBounds (24 + 56, 248, 58, 62);
-        ackCard->setBounds (428, 0, 662, 320);
+        varvCard->setBounds (0, 0, 420, 300);
+        varv->setBounds (24, 40, 160, 176);
+        flakt.setBounds (228, 46, 160, 160);
+        trog->setBounds (24 + 51, 226, 58, 62);
+        ackCard->setBounds (428, 0, 662, 300);
         const int x = 428 + 16;
         tagAck = { x, 40, 150, 14 };    ack->setBounds (x, 54, 150, 26);
         tagRytm = { x + 162, 40, 150, 14 }; rytm->setBounds (x + 162, 54, 150, 26);
         tagVan = { x + 324, 40, 150, 14 };  vandra->setBounds (x + 324, 54, 150, 26);
         sjalv->setBounds (x + 490, 54, 140, 26);
-        vy.setBounds (x, 96, 630, 132);
-        row ({ x, 240, 400, 66 }, { sprid, liv }, 90);
-        helpArea = { 0, 334, 1090, 170 };
+        vy.setBounds (x, 92, 630, 124);
+        row ({ x, 224, 400, 66 }, { sprid, liv }, 90);
+        nodCard->setBounds (0, 308, 420, kPageH - 308);
+        nodBtn->setBounds (16, 344, 124, 52);
+        overBtn->setBounds (148, 344, 124, 52);
+        nodTag = { 284, 336, 120, 14 };
+        nodTid->setBounds (284, 352, 120, 26);
+        nodHelp = { 16, 402, 390, 50 };
+        helpArea = { 436, 314, 650, 146 };
         placeDice();
     }
     void paintOverChildren (juce::Graphics& g) override
@@ -632,6 +689,10 @@ public:
         label (g, tagAck, "ACKORD", muted, 9.5f);
         label (g, tagRytm, "RYTM", muted, 9.5f);
         label (g, tagVan, "VANDRA", muted, 9.5f);
+        label (g, nodTag, "TID", muted, 9.5f);
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawFittedText (U ("NÖDSTOPP: allt saktar in och stannar. ÖVERVARV: tonen skriker upp. Släpp så kommer turbinen tillbaka i takt."), nodHelp, juce::Justification::topLeft, 3, 1.0f);
     }
     void paint (juce::Graphics& g) override
     {
@@ -644,7 +705,10 @@ public:
                           helpArea.reduced (12, 0), juce::Justification::topLeft, 6);
     }
 private:
-    Card *varvCard {}, *ackCard {};
+    Card *varvCard {}, *ackCard {}, *nodCard {};
+    std::unique_ptr<HoldButton> nodBtn, overBtn;
+    ParamCombo* nodTid {};
+    juce::Rectangle<int> nodTag, nodHelp;
     Knob *varv {}, *trog {}, *sprid {}, *liv {};
     ParamCombo *ack {}, *rytm {}, *vandra {};
     ParamToggle* sjalv {};
@@ -765,18 +829,18 @@ public:
         saveBtn.setBounds (808, 18, 70, 28);
         userBox.setBounds (884, 18, 110, 28);
         meterArea = { 1004, 18, 84, 28 };
-        auto mr = juce::Rectangle<int> (12, 70, 1076, 88);
+        auto mr = juce::Rectangle<int> (12, 64, 1076, 72);
         macroArea = mr;
         auto inner = mr.reduced (14, 6).withTrimmedLeft (70);
         varvArea = inner.removeFromRight (104);
-        varvKnob.setBounds (varvArea.withSizeKeepingCentre (76, 74));
+        varvKnob.setBounds (varvArea.withSizeKeepingCentre (70, 64));
         const int w = inner.getWidth() / kMacros;
-        for (auto& m : macros) m->setBounds (inner.removeFromLeft (w).withSizeKeepingCentre (70, 72));
-        for (int t = 0; t < 4; ++t) tabs[t].setBounds (12 + t * 112, 166, 106, 26);
-        allBtn.setBounds (902, 166, 110, 26);
-        undoBtn.setBounds (1016, 166, 72, 26);
+        for (auto& m : macros) m->setBounds (inner.removeFromLeft (w).withSizeKeepingCentre (66, 62));
+        for (int t = 0; t < 4; ++t) tabs[t].setBounds (12 + t * 112, 142, 106, 24);
+        allBtn.setBounds (902, 142, 110, 24);
+        undoBtn.setBounds (1016, 142, 72, 24);
         buyBtn.setBounds (700, 14, 178, 36); // demo: i stället för SNURRA och SPARA
-        const auto page = juce::Rectangle<int> (5, 198, 1090, 516);
+        const auto page = juce::Rectangle<int> (5, 172, 1090, kPageH);
         motor.setBounds (page); motion.setBounds (page); fxPage.setBounds (page); turbPage.setBounds (page);
         about.setBounds (getLocalBounds());
     }

@@ -7,6 +7,20 @@ namespace sprak
 {
 inline constexpr Par kOrdlista[] =
 {
+    { "HALLEN", "HALL" },
+    { "rum stämt efter ackordet", "room tuned to the chord" },
+    { "Ett rum som ringer på tonerna du spelar. Svansen hamnar alltid i tonart, även när ackordet byts. 0 = av.", "A room that rings on the notes you play. The tail is always in key, even when the chord changes. 0 = off." },
+    { "Hur länge hallen ringer: från en kort smäll till åtta sekunder.", "How long the hall rings: from a short slap to eight seconds." },
+    { "Mörk betong eller ljus plåt.", "Dark concrete or bright sheet metal." },
+    { "LJUS", "BRIGHT" },
+    { "HALLEN lyssnar på tonerna du spelar och ringer på dem. Spelar ACKORDMASKINEN ett nytt ackord glider hallen med.", "HALL listens to the notes you play and rings on them. When the CHORD MACHINE plays a new chord, the hall glides along." },
+    { "NÖDSTOPP", "E-STOP" },
+    { "ÖVERVARV", "OVERSPEED" },
+    { "håll inne knapparna", "hold the buttons" },
+    { "Håll inne: turbinen tappar varvet och stannar, som ett band som stoppar. Släpp: den varvar upp och glider in igen.", "Hold: the turbine loses speed and stops, like tape stopping. Release: it spins up and glides back in." },
+    { "Håll inne: tonen skriker uppåt en oktav och VARVTAL går i botten. Släpp: tillbaka.", "Hold: the pitch screams up an octave and SPEED goes full. Release: back." },
+    { "Hur lång tid nödstoppet och övervarvet tar, i takt med låten.", "How long the e-stop and overspeed take, in time with the song." },
+    { "NÖDSTOPP: allt saktar in och stannar. ÖVERVARV: tonen skriker upp. Släpp så kommer turbinen tillbaka i takt.", "E-STOP: everything slows down and stops. OVERSPEED: the pitch screams up. Release and the turbine comes back in time." },
     { "Finns i fullversionen", "In the full version" },
     { "KÖP FULLVERSION", "BUY FULL VERSION" },
     { "Lås upp allt i TURBIN: €20, eller alla 13 maskiner för €89", "Unlock everything in TURBIN: €20, or all 13 machines for €89" },

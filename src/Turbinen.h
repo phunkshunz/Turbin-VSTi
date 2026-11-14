@@ -263,4 +263,183 @@ private:
     uint32_t seed = 0x7b1;
     uint64_t noteMask[2] {};
 };
+
+// ------------------------------------------------------------ HALLEN
+// Ett rum som är stämt efter ackordet: sex kamfilter ringer på ackordets toner (vikta till
+// ett mellanregister), följt av lite diffusion. Svansen hamnar alltid i tonart.
+// mix 0 = orört (ingenting räknas).
+class Hallen
+{
+public:
+    void prepare (double sampleRate)
+    {
+        sr = (float) sampleRate;
+        const int maxLen = (int) (sr / 40.0f) + 4;
+        for (auto& c : combs) { c.buf.assign ((size_t) maxLen, 0.0f); c.w = 0; c.lp = 0; c.len = c.target = sr / 220.0f; }
+        static const float apMs[4] = { 5.3f, 7.9f, 6.1f, 9.7f };
+        for (int i = 0; i < 4; ++i) { ap[i].buf.assign ((size_t) (apMs[i] * 0.001f * sr) + 1, 0.0f); ap[i].w = 0; }
+        hp = 0; mixNow = 0;
+        setNotes ({ 57, 60, 64 });
+    }
+
+    // ackordets toner (MIDI). Tom lista = behåll det förra ackordet.
+    void setNotes (std::initializer_list<int> notes) { std::vector<int> v (notes); setNotes (v); }
+    void setNotes (const std::vector<int>& notes)
+    {
+        if (notes.empty()) return;
+        for (int i = 0; i < kCombs; ++i)
+        {
+            const int k = (int) notes.size();
+            float f = 440.0f * std::exp2 (((float) notes[(size_t) (i % k)] - 69.0f) / 12.0f);
+            if (i >= k) f *= (i / k) % 2 == 1 ? 2.0f : 0.5f;   // fler kammar än toner: oktaver
+            while (f < 90.0f)  f *= 2.0f;
+            while (f > 360.0f) f *= 0.5f;
+            combs[(size_t) i].target = sr / f;
+        }
+    }
+
+    // mix 0..1, tid 0..1 (0,4 .. 8 s), ljus 0..1
+    void process (float* L, float* R, int n, float mix, float tid, float ljus)
+    {
+        if (mix <= 0.0f && mixNow < 1.0e-5f) { mixNow = 0; return; }
+        const float t60 = 0.4f + 7.6f * tid * tid;
+        const float lpK = 1.0f - std::exp (-6.2831853f * (1500.0f + 10500.0f * ljus * ljus) / sr);
+        const float hpK = 1.0f - std::exp (-6.2831853f * 120.0f / sr);
+        const float glideK = 1.0f - std::exp (-1.0f / (0.03f * sr));
+        const float mixK = 1.0f - std::exp (-1.0f / (0.03f * sr));
+        for (int i = 0; i < n; ++i)
+        {
+            mixNow += (mix - mixNow) * mixK;
+            float x = 0.5f * (L[i] + R[i]);
+            hp += (x - hp) * hpK;
+            x = (x - hp) * 0.16f;
+            float wl = 0, wr = 0;
+            for (int c = 0; c < kCombs; ++c)
+            {
+                auto& cb = combs[(size_t) c];
+                cb.len += (cb.target - cb.len) * glideK;
+                const int size = (int) cb.buf.size();
+                float rp = (float) cb.w - cb.len;
+                while (rp < 0) rp += (float) size;
+                const int i0 = (int) rp; const float fr = rp - (float) i0;
+                const float y = cb.buf[(size_t) i0] + fr * (cb.buf[(size_t) ((i0 + 1) % size)] - cb.buf[(size_t) i0]);
+                const float g = std::pow (10.0f, -3.0f * cb.len / (t60 * sr));
+                cb.lp += (y - cb.lp) * lpK;
+                cb.buf[(size_t) cb.w] = x + g * cb.lp;
+                cb.w = (cb.w + 1) % size;
+                (c & 1 ? wr : wl) += y;
+            }
+            wl = allpass (ap[0], allpass (ap[1], wl));
+            wr = allpass (ap[2], allpass (ap[3], wr));
+            // torrt lite ner när hallen fylls, så att summan håller nivån
+            const float dry = 1.0f - 0.25f * mixNow, wet = 0.5f * mixNow;
+            L[i] = L[i] * dry + std::tanh (wl * 0.8f) * wet;
+            R[i] = R[i] * dry + std::tanh (wr * 0.8f) * wet;
+        }
+    }
+
+private:
+    static constexpr int kCombs = 6;
+    struct Comb { std::vector<float> buf; int w = 0; float len = 200, target = 200, lp = 0; };
+    struct Ap { std::vector<float> buf; int w = 0; };
+    static float allpass (Ap& a, float x)
+    {
+        const float d = a.buf[(size_t) a.w];
+        const float y = d - 0.6f * x;
+        a.buf[(size_t) a.w] = x + 0.6f * y;
+        a.w = (a.w + 1) % (int) a.buf.size();
+        return y;
+    }
+    std::array<Comb, kCombs> combs;
+    Ap ap[4];
+    float sr = 48000.0f, hp = 0, mixNow = 0;
+};
+
+// ------------------------------------------------------------ NÖDSTOPP och ÖVERVARV
+// NÖDSTOPP: turbinen tappar varvet. Ljudet saktar in och sjunker tills det står still
+// (som ett band som stannar). Släpp knappen: den varvar upp igen och glider in i takten.
+// ÖVERVARV: tonen skriker uppåt och VARVTAL går i botten så länge knappen hålls.
+// Inget nedtryckt = orört.
+inline juce::StringArray nodTidNames() { return { "1/4", "1/2", "1 SLAG", "2 SLAG", "1 TAKT", "2 TAKTER" }; }
+inline double nodTidBeats (int i) { static const double b[] = { 0.25, 0.5, 1.0, 2.0, 4.0, 8.0 }; return b[juce::jlimit (0, 5, i)]; }
+
+class Nodstopp
+{
+public:
+    enum State { Idle, Stopping, Stopped, SpinUp, Catch };
+
+    void prepare (double sampleRate)
+    {
+        sr = (float) sampleRate;
+        const int len = (int) (sr * 8.0f);
+        for (auto& b : tape) b.assign ((size_t) len, 0.0f);
+        w = 0; state = Idle; rate = 1; rp = 0; xf = 0;
+    }
+    State now() const { return state; }
+    float rateNow() const { return state == Idle ? 1.0f : rate; }
+
+    // hold = knappen nedtryckt, sec = hur lång tid stoppet tar
+    void process (float* L, float* R, int n, bool hold, float sec)
+    {
+        const int size = (int) tape[0].size();
+        if (hold && (state == Idle || state == SpinUp || state == Catch))
+        {
+            if (state == Idle) rp = (double) w;   // läshuvudet börjar där vi är
+            state = Stopping;
+        }
+        if (! hold && (state == Stopping || state == Stopped)) state = SpinUp;
+        const float stepDown = 1.0f / std::max (1.0f, sec * sr);
+        const float stepUp = 1.0f / std::max (1.0f, 0.6f * sec * sr);
+        const float xfStep = 1.0f / (0.025f * sr);
+        for (int i = 0; i < n; ++i)
+        {
+            const float inL = L[i], inR = R[i];
+            if (state == Idle || state == Stopping)
+            {
+                tape[0][(size_t) w] = inL; tape[1][(size_t) w] = inR;
+                w = (w + 1) % size;
+            }
+            if (state == Idle) continue;
+
+            if (state == Stopping) { rate = std::max (0.0f, rate - stepDown); if (rate <= 0) state = Stopped; }
+            else if (state == SpinUp) { rate = std::min (1.0f, rate + stepUp); if (rate >= 1) { state = Catch; xf = 0; } }
+
+            // bandet: läs med farten (kvadratisk kurva låter som en motor som tappar)
+            const float sp = rate * rate;
+            const int i0 = (int) rp; const float fr = (float) (rp - i0);
+            const int i1 = (i0 + 1) % size;
+            float tl = tape[0][(size_t) i0] + fr * (tape[0][(size_t) i1] - tape[0][(size_t) i0]);
+            float tr = tape[1][(size_t) i0] + fr * (tape[1][(size_t) i1] - tape[1][(size_t) i0]);
+            rp += sp; if (rp >= size) rp -= size;
+            const float g = std::min (1.0f, rate * 5.0f);
+            tl *= g; tr *= g;
+            if (state == Catch)
+            {
+                xf = std::min (1.0f, xf + xfStep);
+                tl = tl * (1.0f - xf) + inL * xf; tr = tr * (1.0f - xf) + inR * xf;
+                if (xf >= 1.0f) { state = Idle; rate = 1; }
+            }
+            L[i] = tl; R[i] = tr;
+        }
+    }
+
+private:
+    std::vector<float> tape[2];
+    int w = 0;
+    double rp = 0;
+    float sr = 48000.0f, rate = 1, xf = 0;
+    State state = Idle;
+};
+
+struct Overvarv
+{
+    float ton = 0;   // halvtoner uppåt just nu
+    void tick (bool hold, float sec, int n, double sr)
+    {
+        const float target = hold ? 12.0f : 0.0f;
+        const float tau = std::max (0.01f, (hold ? 0.45f : 0.25f) * sec);
+        ton += (target - ton) * (1.0f - std::exp (-(float) n / ((float) sr * tau)));
+        if (! hold && ton < 0.01f) ton = 0;
+    }
+};
 } // namespace tb

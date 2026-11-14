@@ -58,7 +58,7 @@ public:
     tb::Varvtal varvtal;
     tb::Ackord ackord;
     std::atomic<float> varvNow { 0.0f };
-    static bool keepOnPreset (const juce::String& id) { return id == "varv" || id == "trog" || id.startsWith ("ack"); }
+    static bool keepOnPreset (const juce::String& id) { return id == "varv" || id == "trog" || id.startsWith ("ack") || id.startsWith ("hall") || id.startsWith ("nod") || id == "overvarv"; }
     std::atomic<int> currentPreset { 0 };
     std::atomic<int> nameVersion { 0 };
 
@@ -75,6 +75,16 @@ private:
     tb::AckordParams ackParams;
     juce::MidiBuffer chordMidi;
     std::atomic<float>* pv[8] {};
+    std::atomic<float>* ph[6] {};   // hallen, hall_tid, hall_ljus, nodstopp, overvarv, nod_tid
+    tb::Hallen hallen;
+    tb::Nodstopp nodstopp;
+    tb::Overvarv overvarv;
+    std::array<bool, 128> heldNote {};
+    std::vector<int> chordNow;
+    bool chordDirty = false;
+public:
+    std::atomic<int> nodState { 0 };   // för panelen
+private:
     int maxBlock = 512;
     juce::CriticalSection nameLock;
     juce::String macroNames[tb::kMacros];

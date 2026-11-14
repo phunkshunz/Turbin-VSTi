@@ -377,6 +377,7 @@ public:
     void allOff() { for (auto& v : voices) { v.amp.kill(); v.env2.kill(); v.env3.kill(); v.held = false; v.note = -1; } stack.clear(); }
 
     float bend = 0, modWheel = 0, pressure = 0;
+    float tonOff = 0;   // ÖVERVARV: halvtoner uppåt för alla röster
     std::atomic<float> meter { 0 };
     std::atomic<int> activeVoices { 0 };
     std::atomic<float> stepNow { 0 };
@@ -573,7 +574,7 @@ private:
 
             // ---- tonhöjd
             v.curNote += (v.targetNote - v.curNote) * glideCoef;
-            const float base = v.curNote + bend * (float) p.bendRange + d[DstTonhojd] * 12.0f;
+            const float base = v.curNote + bend * (float) p.bendRange + d[DstTonhojd] * 12.0f + tonOff;
             float incs[2][kMaxUnison]; float pans[2][kMaxUnison][2]; int nU[2]; int lvl[2]; float pos[2], wamt[2], olev[2];
             for (int o = 0; o < 2; ++o)
             {

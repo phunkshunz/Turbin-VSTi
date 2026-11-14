@@ -132,6 +132,13 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     addF ("ack_sprid", "Spridning", { 0.0f, 1.0f }, 0.0f, pct);
     addF ("ack_liv", "Liv", { 0.0f, 1.0f }, 0.0f, pct);
     addB ("ack_sjalv", u8 ("Själv"), false);
+    // TURBIN 2.1: HALLEN (rum stämt efter ackordet), NÖDSTOPP och ÖVERVARV (byts inte när du väljer ljud)
+    addF ("hallen", "Hallen", { 0.0f, 1.0f }, 0.0f, pct);
+    addF ("hall_tid", "Hallens tid", { 0.0f, 1.0f }, 0.5f, pct);
+    addF ("hall_ljus", "Hallens ljus", { 0.0f, 1.0f }, 0.5f, pct);
+    addB ("nodstopp", u8 ("Nödstopp"), false);
+    addB ("overvarv", u8 ("Övervarv"), false);
+    addC ("nod_tid", u8 ("Nödstoppets tid"), nodTidNames(), 2);
     return l;
 }
 
