@@ -264,6 +264,40 @@ private:
     uint64_t noteMask[2] {};
 };
 
+// ------------------------------------------------------------ XY-PLATTAN
+// En punkt på en platta flyttar alla 8 makron på en gång. X går från lugnt till kaos (makrona
+// går mest uppåt), Y blandar: en del makron upp, andra ner. Varje frö ger egna riktningar.
+// Punkten i mitten = ljudet exakt som presetet. Punkten glider mjukt, så inget hackar.
+struct XyPlatta
+{
+    float x = 0.5f, y = 0.5f;
+    float dx[kMacros] {}, dy[kMacros] {};
+    int lastSeed = -1;
+
+    void build (int seed)
+    {
+        uint32_t s = (uint32_t) seed * 2654435761u + 12345u;
+        auto r = [&] { s = s * 1664525u + 1013904223u; return (float) (s >> 8) / 16777216.0f; };
+        for (int m = 0; m < kMacros; ++m)
+        {
+            dx[m] = 0.35f + 0.65f * r();                // lugnt → kaos: nästan alla uppåt
+            if (r() < 0.2f) dx[m] = -0.5f * dx[m];     // någon enstaka åt andra hållet
+            dy[m] = 2.0f * r() - 1.0f;                 // Y: blandat upp och ner
+        }
+        lastSeed = seed;
+    }
+    void apply (Params& P, float tx, float ty, float djup, int seed, int n, double sr)
+    {
+        if (seed != lastSeed) build (seed);
+        const float a = 1.0f - std::exp (-(float) n / (0.03f * (float) sr));   // ~30 ms glid
+        x += (tx - x) * a; y += (ty - y) * a;
+        const float ox = (x - 0.5f) * 2.0f, oy = (y - 0.5f) * 2.0f;
+        if (std::abs (ox) < 1.0e-4f && std::abs (oy) < 1.0e-4f) return;
+        for (int m = 0; m < kMacros; ++m)
+            P.macro[m] = juce::jlimit (0.0f, 1.0f, P.macro[m] + djup * 0.6f * (dx[m] * ox + dy[m] * oy));
+    }
+};
+
 // ------------------------------------------------------------ HALLEN
 // Ett rum som är stämt efter ackordet: sex kamfilter ringer på ackordets toner (vikta till
 // ett mellanregister), följt av lite diffusion. Svansen hamnar alltid i tonart.

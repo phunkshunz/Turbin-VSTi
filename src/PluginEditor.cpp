@@ -628,10 +628,59 @@ private:
     TurbinProcessor& proc;
 };
 
+// XY-PLATTAN: dra punkten, alla 8 makron följer med. Dubbelklick = tillbaka till mitten.
+class XyPad : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit XyPad (juce::AudioProcessorValueTreeState& s) : px (s.getParameter ("xy_x")), py (s.getParameter ("xy_y"))
+    {
+        setTooltip (U ("Dra punkten: X går från lugnt till kaos, Y blandar ljuset. Alla 8 makron rör sig på en gång. Mitten = ljudet som det är. Dubbelklick = tillbaka till mitten."));
+    }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        g.setColour (ground); g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (line);
+        for (int i = 1; i < 4; ++i)
+        {
+            g.drawVerticalLine (juce::roundToInt (r.getX() + r.getWidth() * i / 4.0f), r.getY() + 4, r.getBottom() - 4);
+            g.drawHorizontalLine (juce::roundToInt (r.getY() + r.getHeight() * i / 4.0f), r.getX() + 4, r.getRight() - 4);
+        }
+        auto a = area();
+        const float x = a.getX() + a.getWidth() * (px != nullptr ? px->getValue() : 0.5f);
+        const float y = a.getBottom() - a.getHeight() * (py != nullptr ? py->getValue() : 0.5f);
+        g.setColour (muted);
+        g.setFont (juce::FontOptions (9.0f));
+        g.drawText (U ("LUGNT"), r.reduced (6, 4), juce::Justification::bottomLeft);
+        g.drawText (U ("KAOS"), r.reduced (6, 4), juce::Justification::bottomRight);
+        g.drawText (U ("LJUST"), r.reduced (6, 4), juce::Justification::centredTop);
+        g.setColour (sodium.withAlpha (0.18f)); g.fillEllipse (x - 14, y - 14, 28, 28);
+        g.setColour (sodium); g.fillEllipse (x - 6, y - 6, 12, 12);
+    }
+    void mouseDown (const juce::MouseEvent& e) override { if (px) px->beginChangeGesture(); if (py) py->beginChangeGesture(); set (e.position); }
+    void mouseDrag (const juce::MouseEvent& e) override { set (e.position); }
+    void mouseUp (const juce::MouseEvent&) override { if (px) px->endChangeGesture(); if (py) py->endChangeGesture(); }
+    void mouseDoubleClick (const juce::MouseEvent&) override
+    {
+        for (auto* p : { px, py }) if (p) { p->beginChangeGesture(); p->setValueNotifyingHost (0.5f); p->endChangeGesture(); }
+        repaint();
+    }
+private:
+    juce::Rectangle<float> area() const { return getLocalBounds().toFloat().reduced (10); }
+    void set (juce::Point<float> pt)
+    {
+        auto a = area();
+        if (px) px->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, (pt.x - a.getX()) / a.getWidth()));
+        if (py) py->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, 1.0f - (pt.y - a.getY()) / a.getHeight()));
+        repaint();
+    }
+    juce::RangedAudioParameter *px, *py;
+};
+
 class TurbinPage : public Page
 {
 public:
-    explicit TurbinPage (TurbinProcessor& p) : Page (p), vy (p)
+    explicit TurbinPage (TurbinProcessor& p) : Page (p), vy (p), xyPad (p.apvts)
     {
         varvCard = &card ("VARVTAL", U ("en ratt varvar upp hela synten"));
         varv = &knob ("varv", "VARVTAL", concrete, U ("Varva upp: positionen, filtret, navet, bredden och drivet går upp tillsammans. 0 = ljudet som det är."));
@@ -653,6 +702,10 @@ public:
         overBtn->setTooltip (U ("Håll inne: tonen skriker uppåt en oktav och VARVTAL går i botten. Släpp: tillbaka."));
         addAndMakeVisible (*nodBtn); addAndMakeVisible (*overBtn);
         nodTid = &combo ("nod_tid", U ("Hur lång tid nödstoppet och övervarvet tar, i takt med låten."));
+        xyCard = &card ("XY-PLATTA", U ("ett drag, alla makron"));
+        addAndMakeVisible (xyPad);
+        xyDjup = &knob ("xy_djup", "DJUP", sodium, U ("Hur långt makrona flyttas när du drar i plattan."));
+        dice (*xyCard, "xy", sodium);
     }
     void tick()
     {
@@ -660,6 +713,7 @@ public:
         flakt.speed = proc.varvNow.load();
         flakt.advance();
         vy.repaint();
+        xyPad.repaint();
     }
     void resized() override
     {
@@ -681,7 +735,10 @@ public:
         nodTag = { 284, 336, 120, 14 };
         nodTid->setBounds (284, 352, 120, 26);
         nodHelp = { 16, 402, 390, 50 };
-        helpArea = { 436, 314, 650, 146 };
+        xyCard->setBounds (428, 308, 662, kPageH - 308);
+        xyPad.setBounds (444, 340, 230, kPageH - 308 - 44);
+        xyDjup->setBounds (690, 356, 58, 62);
+        helpArea = { 760, 340, 322, kPageH - 308 - 40 };
         placeDice();
     }
     void paintOverChildren (juce::Graphics& g) override
@@ -698,11 +755,9 @@ public:
     {
         g.setColour (muted);
         g.setFont (juce::FontOptions (12.5f));
-        g.drawFittedText (U ("VARVTAL sitter också längst till höger bland makrona, så du når den från alla sidor. Den går att automatisera i Bitwig och finns som källa för sladdarna. "
-                             "Varvtalet och ackordmaskinen byts inte när du väljer ett nytt ljud.\n\n"
-                             "Prova: välj ett ljud i kategorin DUB, sätt ACKORD på DUB, RYTM på STAB och VANDRA på 4 TAKTER. Håll en tangent. "
-                             "Sätt på SJÄLV så spelar TURBIN vidare när du släpper."),
-                          helpArea.reduced (12, 0), juce::Justification::topLeft, 6);
+        g.drawFittedText (U ("Dra punkten: alla 8 makron rör sig på en gång. Höger = mer kaos, upp = ljusare. Mitten = ljudet som det är, dubbelklick tar dig dit. "
+                             "Tärningen ger nya riktningar. Plattan går att automatisera och byts inte när du väljer ljud."),
+                          helpArea, juce::Justification::topLeft, 7);
     }
 private:
     Card *varvCard {}, *ackCard {}, *nodCard {};
@@ -714,6 +769,9 @@ private:
     ParamToggle* sjalv {};
     Flakt flakt;
     AckordVy vy;
+    XyPad xyPad;
+    Card* xyCard {};
+    Knob* xyDjup {};
     juce::Rectangle<int> tagAck, tagRytm, tagVan, helpArea;
 };
 

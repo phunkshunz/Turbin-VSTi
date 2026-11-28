@@ -19,6 +19,8 @@ TurbinProcessor::TurbinProcessor()
         for (int i = 0; i < 8; ++i) pv[i] = apvts.getRawParameterValue (ids[i]);
         const char* hid[6] = { "hallen", "hall_tid", "hall_ljus", "nodstopp", "overvarv", "nod_tid" };
         for (int i = 0; i < 6; ++i) ph[i] = apvts.getRawParameterValue (hid[i]);
+        const char* xid[4] = { "xy_x", "xy_y", "xy_djup", "xy_fro" };
+        for (int i = 0; i < 4; ++i) px[i] = apvts.getRawParameterValue (xid[i]);
     }
     applyPreset (isDemo ? demoPresets().front() : 1);   // första basen, så att det låter direkt
     undoStack.clear();
@@ -74,6 +76,9 @@ void TurbinProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     varvtal.tick (over ? 1.0f : pv[0]->load(), over ? 0.05f : pv[1]->load(), n, getSampleRate());
     Varvtal::apply (params, varvtal.now);
     varvNow.store (varvtal.now);
+
+    // XY-PLATTAN: ett drag flyttar alla 8 makron
+    xy.apply (params, px[0]->load(), px[1]->load(), px[2]->load(), (int) px[3]->load(), n, getSampleRate());
 
     // ACKORDMASKINEN: en tangent blir ett ackord
     ackParams.typ = isDemo ? 0 : (int) pv[2]->load();
@@ -267,6 +272,11 @@ void TurbinProcessor::randomise (const juce::String& section)
     const bool all = section == "allt";
     auto is = [&] (const char* s) { return all || section == s; };
 
+    if (section == "xy")   // nya riktningar för XY-plattan
+    {
+        setParam ("xy_fro", (float) r.nextInt (1000));
+        return;
+    }
     if (section == "ackord")   // bara egen tärning, SLUMPA ALLT rör inte ackordmaskinen
     {
         setParam ("ack", (float) (1 + r.nextInt (kNumAck - 1)));

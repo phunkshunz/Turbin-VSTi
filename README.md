@@ -4,6 +4,8 @@ Fet vågtabells- och fasmodulationssynth som VST3 och AU för macOS, och VST3 f�
 
 TURBIN är kraftverket i Maskinhallen: två vågtabellskamrar, ett nav som fasmodulerar, två filter som tål att skrika, sladdar överallt och runt 300 egna ljud att starta från. Allt renderas i dubbel samplingsfrekvens, så höga toner, synk och FM låter rent.
 
+> **Version 2.2 — XY-PLATTAN.** På fliken TURBINEN: dra en punkt och alla 8 makron rör sig på en gång. Höger = mer kaos, upp = ljusare. Mitten = ljudet som det är (dubbelklick tar dig dit). DJUP styr hur långt makrona flyttas, och tärningen ger nya riktningar. Plattan går att automatisera och byts inte när du väljer ljud.
+
 ## Ladda ner
 
 https://github.com/phunkshunz/Turbin-VSTi/releases/latest/download/TURBIN-macOS.zip

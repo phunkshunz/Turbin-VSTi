@@ -262,5 +262,12 @@ inline constexpr Par kOrdlista[] =
     { "VARVTAL: varva upp hela synten med en ratt. Mer på fliken TURBINEN.", "RPM: spin up the whole synth with one knob. More on the TURBINE tab." },
     { "VARVTAL sitter också längst till höger bland makrona, så du når den från alla sidor. Den går att automatisera i Bitwig och finns som källa för sladdarna. Varvtalet och ackordmaskinen byts inte när du väljer ett nytt ljud.\n\nProva: välj ett ljud i kategorin DUB, sätt ACKORD på DUB, RYTM på STAB och VANDRA på 4 TAKTER. Håll en tangent. Sätt på SJÄLV så spelar TURBIN vidare när du släpper.", "RPM also sits at the far right of the macros, so you can reach it from every page. You can automate it in Bitwig and use it as a source for the cables. RPM and the chord machine stay when you pick a new sound.\n\nTry: pick a sound in the DUB category, set CHORD to DUB, RHYTHM to STAB and WANDER to 4 BARS. Hold a key. Turn on AUTO-PLAY and TURBIN keeps playing when you let go." },
     { "Slumpa ACKORDMASKIN inom gränser som låter bra. ÅNGRA tar tillbaka.", "Randomize CHORD MACHINE within limits that sound good. UNDO takes it back." },
+    { "XY-PLATTA", "XY PAD" },
+    { "ett drag, alla makron", "one move, every macro" },
+    { "LUGNT", "CALM" }, { "LJUST", "BRIGHT" },
+    { "Hur långt makrona flyttas när du drar i plattan.", "How far the macros move when you drag the pad." },
+    { "Slumpa XY-PLATTA inom gränser som låter bra. ÅNGRA tar tillbaka.", "Randomize XY PAD within limits that sound good. UNDO takes it back." },
+    { "Dra punkten: X går från lugnt till kaos, Y blandar ljuset. Alla 8 makron rör sig på en gång. Mitten = ljudet som det är. Dubbelklick = tillbaka till mitten.", "Drag the dot: X goes from calm to chaos, Y mixes the brightness. All 8 macros move at once. Centre = the sound as it is. Double-click = back to the centre." },
+    { "Dra punkten: alla 8 makron rör sig på en gång. Höger = mer kaos, upp = ljusare. Mitten = ljudet som det är, dubbelklick tar dig dit. Tärningen ger nya riktningar. Plattan går att automatisera och byts inte när du väljer ljud.", "Drag the dot: all 8 macros move at once. Right = more chaos, up = brighter. Centre = the sound as it is, double-click takes you there. The dice gives new directions. The pad can be automated and stays when you pick a sound." },
 };
 } // namespace sprak

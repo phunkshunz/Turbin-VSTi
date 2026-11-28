@@ -58,7 +58,7 @@ public:
     tb::Varvtal varvtal;
     tb::Ackord ackord;
     std::atomic<float> varvNow { 0.0f };
-    static bool keepOnPreset (const juce::String& id) { return id == "varv" || id == "trog" || id.startsWith ("ack") || id.startsWith ("hall") || id.startsWith ("nod") || id == "overvarv"; }
+    static bool keepOnPreset (const juce::String& id) { return id == "varv" || id == "trog" || id.startsWith ("ack") || id.startsWith ("hall") || id.startsWith ("nod") || id == "overvarv" || id.startsWith ("xy"); }
     std::atomic<int> currentPreset { 0 };
     std::atomic<int> nameVersion { 0 };
 
@@ -75,7 +75,9 @@ private:
     tb::AckordParams ackParams;
     juce::MidiBuffer chordMidi;
     std::atomic<float>* pv[8] {};
-    std::atomic<float>* ph[6] {};   // hallen, hall_tid, hall_ljus, nodstopp, overvarv, nod_tid
+    std::atomic<float>* ph[6] {};
+    std::atomic<float>* px[4] {};   // xy_x, xy_y, xy_djup, xy_fro
+    tb::XyPlatta xy;   // hallen, hall_tid, hall_ljus, nodstopp, overvarv, nod_tid
     tb::Hallen hallen;
     tb::Nodstopp nodstopp;
     tb::Overvarv overvarv;
