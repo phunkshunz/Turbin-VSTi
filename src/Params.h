@@ -139,6 +139,11 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     addB ("nodstopp", u8 ("Nödstopp"), false);
     addB ("overvarv", u8 ("Övervarv"), false);
     addC ("nod_tid", u8 ("Nödstoppets tid"), nodTidNames(), 2);
+    // TURBIN 2.2: XY-PLATTAN – ett drag flyttar alla 8 makron (byts inte när du väljer ljud)
+    addF ("xy_x", "XY X", { 0.0f, 1.0f }, 0.5f, pct);
+    addF ("xy_y", "XY Y", { 0.0f, 1.0f }, 0.5f, pct);
+    addF ("xy_djup", "XY djup", { 0.0f, 1.0f }, 0.7f, pct);
+    addF ("xy_fro", u8 ("XY frö"), { 0.0f, 999.0f, 1.0f }, 0.0f, ints);
     return l;
 }
 

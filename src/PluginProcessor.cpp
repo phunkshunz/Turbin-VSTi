@@ -19,6 +19,8 @@ TurbinProcessor::TurbinProcessor()
         for (int i = 0; i < 8; ++i) pv[i] = apvts.getRawParameterValue (ids[i]);
         const char* hid[6] = { "hallen", "hall_tid", "hall_ljus", "nodstopp", "overvarv", "nod_tid" };
         for (int i = 0; i < 6; ++i) ph[i] = apvts.getRawParameterValue (hid[i]);
+        const char* xid[4] = { "xy_x", "xy_y", "xy_djup", "xy_fro" };
+        for (int i = 0; i < 4; ++i) px[i] = apvts.getRawParameterValue (xid[i]);
     }
     applyPreset (isDemo ? demoPresets().front() : 1);   // första basen, så att det låter direkt
     undoStack.clear();
@@ -75,10 +77,14 @@ void TurbinProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     Varvtal::apply (params, varvtal.now);
     varvNow.store (varvtal.now);
 
+    // XY-PLATTAN: ett drag flyttar alla 8 makron
+    xy.apply (params, px[0]->load(), px[1]->load(), px[2]->load(), (int) px[3]->load(), n, getSampleRate());
+
     // ACKORDMASKINEN: en tangent blir ett ackord
     ackParams.typ = isDemo ? 0 : (int) pv[2]->load();
     ackParams.rytm = (int) pv[3]->load(); ackParams.vandra = (int) pv[4]->load();
     ackParams.sprid = pv[5]->load(); ackParams.liv = pv[6]->load(); ackParams.sjalv = pv[7]->load() > 0.5f;
+    ackParams.xyX = px[0]->load(); ackParams.xyY = px[1]->load();
     ackord.process (ackParams, midi, chordMidi, n, ppq, bpm, getSampleRate(), playing);
 
     // rendera mellan MIDI-händelserna (sampelexakt), i bitar som får plats
@@ -267,10 +273,15 @@ void TurbinProcessor::randomise (const juce::String& section)
     const bool all = section == "allt";
     auto is = [&] (const char* s) { return all || section == s; };
 
+    if (section == "xy")   // nya riktningar för XY-plattan
+    {
+        setParam ("xy_fro", (float) r.nextInt (1000));
+        return;
+    }
     if (section == "ackord")   // bara egen tärning, SLUMPA ALLT rör inte ackordmaskinen
     {
         setParam ("ack", (float) (1 + r.nextInt (kNumAck - 1)));
-        setParam ("ack_rytm", pick ({ 1, 1, 2, 3, 4, 5, 0 }));
+        setParam ("ack_rytm", pick ({ 1, 1, 2, 3, 4, 5, 0, 6 }));
         setParam ("ack_vandra", pick ({ 0, 2, 3, 3, 4 }));
         setParam ("ack_sprid", rnd (0.0f, 0.8f));
         setParam ("ack_liv", rnd (0.0f, 0.5f));

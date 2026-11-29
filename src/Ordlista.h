@@ -254,7 +254,7 @@ inline constexpr Par kOrdlista[] =
     { "Varva upp: positionen, filtret, navet, bredden och drivet går upp tillsammans. 0 = ljudet som det är.", "Spin up: position, filter, hub, width and drive rise together. 0 = the sound as it is." },
     { "Hur lång tid turbinen tar på sig att varva upp och ner. Från direkt till 8 sekunder.", "How long the turbine takes to spin up and down. From instant to 8 seconds." },
     { "Vilket ackord en tangent blir. AV = vanlig synt. DUB = det öppna moll-ackordet från dub techno.", "Which chord one key becomes. OFF = normal synth. DUB = the open minor chord of dub techno." },
-    { "HÅLL = ackordet ligger så länge du håller tangenten. STAB, DUB, PULS, EUKLID och TAKT stöter ackordet i takt när låten spelar.", "HOLD = the chord lasts while you hold the key. STAB, DUB, PULSE, EUCLID and BAR hit the chord in time while the song plays." },
+    { "HÅLL = ackordet ligger så länge du håller tangenten. STAB, DUB, PULS, EUKLID och TAKT stöter ackordet i takt när låten spelar. ARP spelar tonerna en i taget och hittar på slingan själv. XY-plattan styr den: höger = tätare och vildare, upp = fler oktaver.", "HOLD = the chord lasts while you hold the key. STAB, DUB, PULSE, EUCLID and BAR hit the chord in time while the song plays. ARP plays the notes one at a time and invents the line itself. The XY pad drives it: right = denser and wilder, up = more octaves." },
     { "Ackordet vandrar genom en mörk ackordföljd. Ett steg per 1, 2, 4 eller 8 takter.", "The chord wanders through a dark progression. One step every 1, 2, 4 or 8 bars." },
     { "Öppnare ackord: tonerna sprids ut, och grundtonen läggs till en oktav under.", "Wider chords: the notes spread out and the root is added an octave below." },
     { "Lite olika varje gång: styrkan och omvändningen varierar.", "A little different every time: velocity and inversion vary." },
@@ -262,5 +262,12 @@ inline constexpr Par kOrdlista[] =
     { "VARVTAL: varva upp hela synten med en ratt. Mer på fliken TURBINEN.", "RPM: spin up the whole synth with one knob. More on the TURBINE tab." },
     { "VARVTAL sitter också längst till höger bland makrona, så du når den från alla sidor. Den går att automatisera i Bitwig och finns som källa för sladdarna. Varvtalet och ackordmaskinen byts inte när du väljer ett nytt ljud.\n\nProva: välj ett ljud i kategorin DUB, sätt ACKORD på DUB, RYTM på STAB och VANDRA på 4 TAKTER. Håll en tangent. Sätt på SJÄLV så spelar TURBIN vidare när du släpper.", "RPM also sits at the far right of the macros, so you can reach it from every page. You can automate it in Bitwig and use it as a source for the cables. RPM and the chord machine stay when you pick a new sound.\n\nTry: pick a sound in the DUB category, set CHORD to DUB, RHYTHM to STAB and WANDER to 4 BARS. Hold a key. Turn on AUTO-PLAY and TURBIN keeps playing when you let go." },
     { "Slumpa ACKORDMASKIN inom gränser som låter bra. ÅNGRA tar tillbaka.", "Randomize CHORD MACHINE within limits that sound good. UNDO takes it back." },
+    { "XY-PLATTA", "XY PAD" },
+    { "ett drag, alla makron", "one move, every macro" },
+    { "LUGNT", "CALM" }, { "LJUST", "BRIGHT" },
+    { "Hur långt makrona flyttas när du drar i plattan.", "How far the macros move when you drag the pad." },
+    { "Slumpa XY-PLATTA inom gränser som låter bra. ÅNGRA tar tillbaka.", "Randomize XY PAD within limits that sound good. UNDO takes it back." },
+    { "Dra punkten: X går från lugnt till kaos, Y blandar ljuset. Alla 8 makron rör sig på en gång. Mitten = ljudet som det är. Dubbelklick = tillbaka till mitten.", "Drag the dot: X goes from calm to chaos, Y mixes the brightness. All 8 macros move at once. Centre = the sound as it is. Double-click = back to the centre." },
+    { "Dra punkten: alla 8 makron rör sig på en gång. Höger = mer kaos, upp = ljusare. Mitten = ljudet som det är, dubbelklick tar dig dit. Tärningen ger nya riktningar. Plattan går att automatisera och byts inte när du väljer ljud.", "Drag the dot: all 8 macros move at once. Right = more chaos, up = brighter. Centre = the sound as it is, double-click takes you there. The dice gives new directions. The pad can be automated and stays when you pick a sound." },
 };
 } // namespace sprak
