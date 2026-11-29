@@ -83,6 +83,19 @@ inline juce::StringArray stepRateNames() { return { "1/32", "1/16T", "1/16", "1/
 inline double delayBeats (int i) { static const double b[] = { 0.25, 0.5, 0.75, 1.0, 1.5, 0.3333333, 0.6666667 }; return b[juce::jlimit (0, 6, i)]; }
 inline juce::StringArray delayNames() { return { "1/16", "1/8", "1/8.", "1/4", "1/4.", "1/8T", "1/4T" }; }
 
+// Hur mycket VRID breddar spektrumet (fasförvrängning lägger till övertoner ovanför tabellens).
+inline float warpSpread (int warp, float amt)
+{
+    switch (warp)
+    {
+        case WarpSynk:   return 1.0f + amt * 7.0f;
+        case WarpBoj:    return 1.0f + amt * 4.0f;
+        case WarpSpegel: return 1.0f + amt * 1.5f;
+        case WarpKvant:  return 1.0f + amt * 3.0f;
+        default:         return 1.0f;
+    }
+}
+
 // ------------------------------------------------------------ envelope
 struct Env
 {
@@ -272,6 +285,21 @@ inline float warpPhase (int mode, float ph, float amt)
         case WarpKvant: { const float steps = std::pow (2.0f, 1.0f + (1.0f - amt) * 9.0f); return std::floor (ph * steps) / steps; }
         default: return ph;
     }
+}
+
+// polyBLEP: jämnar ut ett tvärt hopp (hard sync) så att det inte sprider falska toner.
+inline float polyBlep (float t, float dt)
+{
+    if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
+    if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
+    return 0.0f;
+}
+// SYNK-hoppet vid huvudvågens omstart: skillnaden mellan värdet efter och före hoppet.
+inline float synkJump (const Table& T, float pos, int lvl, float amt, float off)
+{
+    const float r = 1.0f + amt * 7.0f;
+    auto w = [] (float x) { return x - std::floor (x); };
+    return readTable (T, pos, lvl, w (off)) - readTable (T, pos, lvl, w (r - std::floor (r) + off));
 }
 
 // ------------------------------------------------------------ rösten
@@ -575,7 +603,14 @@ private:
             // ---- tonhöjd
             v.curNote += (v.targetNote - v.curNote) * glideCoef;
             const float base = v.curNote + bend * (float) p.bendRange + d[DstTonhojd] * 12.0f + tonOff;
-            float incs[2][kMaxUnison]; float pans[2][kMaxUnison][2]; int nU[2]; int lvl[2]; float pos[2], wamt[2], olev[2];
+            // NAV och B→A räknas först: deras sidband styr vilken tabellnivå som får användas
+            const float navHz = midiToHz (base) * clampf (p.navRatio * std::pow (2.0f, d[DstNavKvot] * 2.0f), 0.25f, 16.0f);
+            const float navInc = navHz / osr;
+            const float navAmt = clampf (1.0f + d[DstNavMangd], 0.0f, 2.0f);
+            float pmA = p.navA * p.navA * 2.5f * navAmt, pmB = p.navB * p.navB * 2.5f * navAmt;
+            const float bToA = clampf (p.bToA + d[DstBtillA], 0.0f, 1.0f);
+            float bpm2 = bToA * bToA * 2.0f;
+            float incs[2][kMaxUnison]; float pans[2][kMaxUnison][2]; int nU[2]; int lvl[2]; float pos[2], wamt[2], olev[2], topHz[2], maxHzFund[2];
             for (int o = 0; o < 2; ++o)
             {
                 const auto& op = p.osc[o];
@@ -596,17 +631,40 @@ private:
                     const float g = 1.0f / std::sqrt ((float) nU[o]);
                     pans[o][u][0] = std::cos (pan * kPi * 0.5f) * g; pans[o][u][1] = std::sin (pan * kPi * 0.5f) * g;
                 }
-                lvl[o] = levelFor (maxHz * (op.warp == WarpSynk ? 1.0f + op.warpAmt * 7.0f : 1.0f), osr);
                 pos[o] = clampf (op.pos + d[o == 0 ? DstAPos : DstBPos], 0.0f, 1.0f);
                 wamt[o] = clampf (op.warpAmt + d[o == 0 ? DstAVrid : DstBVrid], 0.0f, 1.0f);
+                topHz[o] = maxHz * warpSpread (op.warp, wamt[o]);
+                maxHzFund[o] = maxHz;
                 olev[o] = clampf (op.level + d[o == 0 ? DstANiva : DstBNiva], 0.0f, 1.0f);
             }
-            const float navHz = midiToHz (base) * clampf (p.navRatio * std::pow (2.0f, d[DstNavKvot] * 2.0f), 0.25f, 16.0f);
-            const float navInc = navHz / osr;
-            const float navAmt = clampf (1.0f + d[DstNavMangd], 0.0f, 2.0f);
-            const float pmA = p.navA * p.navA * 2.5f * navAmt, pmB = p.navB * p.navB * 2.5f * navAmt;
-            const float bToA = clampf (p.bToA + d[DstBtillA], 0.0f, 1.0f);
-            const float bpm2 = bToA * bToA * 2.0f;
+            // FM utan vikning: FM-sidbanden (Carson) måste rymmas under Nyquist. Högt upp tonas
+            // FM-djupet mjukt ner i stället för att vika ner som falska toner, och tabellnivån
+            // väljs så att övertonerna plus sidbanden får plats.
+            {
+                // Gränsen är UTGÅNGENS Nyquist, inte den översamplade: allt över ~22 kHz hörs inte
+                // ändå, och nedräkningsfiltret släpper igenom lite av det som falska toner.
+                const float ny = sr * 0.46f;
+                auto capIndex = [&] (float pmCycles, float carrierHz, float modHz)
+                {
+                    if (pmCycles <= 0.0f || modHz <= 0.0f) return pmCycles;
+                    const float maxI = std::max (0.0f, (ny - carrierHz) / modHz - 1.0f);   // radianer
+                    return std::min (pmCycles, maxI / kTwoPi);
+                };
+                // När en vågtabell fasmoduleras får överton h ett FM-djup som är h gånger större än
+                // grundtonens. Varje överton breddas alltså med h·I·fm, och tabellnivån väljs efter det.
+                const float lim = sr * 1.0222f;   // levelForBand räknar 45 % av detta = ~22 kHz
+                pmB = capIndex (pmB, topHz[1], navHz);
+                const float iB = kTwoPi * pmB;
+                lvl[1] = levelForBand (topHz[1] + iB * navHz * (topHz[1] / std::max (1.0f, maxHzFund[1])),
+                                       pmB > 0.0f ? navHz : 0.0f, lim);
+                pmA = capIndex (pmA, topHz[0], navHz);
+                const float bHz = maxHzFund[1] * 2.0f;                  // B:s grundton + lite övertoner som modulator
+                bpm2 = capIndex (bpm2, topHz[0], bHz);
+                const float iA = kTwoPi * pmA, iBA = kTwoPi * bpm2;
+                const float spreadA = topHz[0] / std::max (1.0f, maxHzFund[0]);   // VRID-breddning
+                lvl[0] = levelForBand (topHz[0] + spreadA * (iA * navHz + iBA * bHz),
+                                       (pmA > 0.0f ? navHz : 0.0f) + (bpm2 > 0.0f ? bHz : 0.0f), lim);
+            }
             const float noise = clampf (p.noise + d[DstBrus], 0.0f, 1.0f);
 
             // ---- filter
@@ -643,7 +701,12 @@ private:
                         ph += incs[1][u]; if (ph >= 1.0) ph -= 1.0;
                         float pw = warpPhase (op.warp, (float) ph, wamt[1]) + nav * pmB;
                         pw -= std::floor (pw);
-                        const float s = readTable (TB, pos[1], lvl[1], pw);
+                        float s = readTable (TB, pos[1], lvl[1], pw);
+                        if (op.warp == WarpSynk)
+                        {
+                            const float dt = (float) incs[1][u], pf = (float) ph;
+                            if (pf < dt || pf > 1.0f - dt) s += 0.5f * synkJump (TB, pos[1], lvl[1], wamt[1], nav * pmB) * polyBlep (pf, dt);
+                        }
                         bm += s;
                         l += s * pans[1][u][0] * olev[1]; r += s * pans[1][u][1] * olev[1];
                     }
@@ -658,7 +721,12 @@ private:
                         ph += incs[0][u]; if (ph >= 1.0) ph -= 1.0;
                         float pw = warpPhase (op.warp, (float) ph, wamt[0]) + nav * pmA + v.lastB * bpm2;
                         pw -= std::floor (pw);
-                        const float s = readTable (TA, pos[0], lvl[0], pw);
+                        float s = readTable (TA, pos[0], lvl[0], pw);
+                        if (op.warp == WarpSynk)
+                        {
+                            const float dt = (float) incs[0][u], pf = (float) ph;
+                            if (pf < dt || pf > 1.0f - dt) s += 0.5f * synkJump (TA, pos[0], lvl[0], wamt[0], nav * pmA + v.lastB * bpm2) * polyBlep (pf, dt);
+                        }
                         l += s * pans[0][u][0] * olev[0]; r += s * pans[0][u][1] * olev[0];
                     }
                 }

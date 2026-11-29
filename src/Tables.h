@@ -375,6 +375,23 @@ inline int levelFor (float hz, float sampleRate)
     return m;
 }
 
+// Som levelFor, men med extra bandbredd (FM-sidband) som också måste rymmas under Nyquist.
+inline int levelForBand (float hz, float extraHz, float sampleRate)
+{
+    const float room = std::max (sampleRate * 0.45f - extraHz, sampleRate * 0.02f);
+    const float maxH = room / std::max (1.0f, hz);
+    int m = 0;
+    while (m < kLevels - 1 && (float) levelHarm (m) > maxH) ++m;
+    return m;
+}
+
+// 4-punkts Hermite: renare topp och färre speglingar än linjär interpolation.
+inline float hermite4 (const float* t, int i, int mask, float f)
+{
+    const float xm = t[(i - 1) & mask], x0 = t[i & mask], x1 = t[(i + 1) & mask], x2 = t[(i + 2) & mask];
+    const float c1 = 0.5f * (x1 - xm), c2 = xm - 2.5f * x0 + 2.0f * x1 - 0.5f * x2, c3 = 0.5f * (x2 - xm) + 1.5f * (x0 - x1);
+    return ((c3 * f + c2) * f + c1) * f + x0;
+}
 inline float readTable (const Table& T, float pos, int level, float phase)
 {
     const float fp = clampf (pos, 0.0f, 1.0f) * (kFrames - 1);
@@ -382,12 +399,11 @@ inline float readTable (const Table& T, float pos, int level, float phase)
     const float ff = fp - (float) f0;
     const int size = levelSize (level);
     const float x = phase * (float) size;
-    int i0 = (int) x; const float fx = x - (float) i0;
-    i0 &= size - 1; const int i1 = (i0 + 1) & (size - 1);
-    const float* a = T.frame (f0, level);
-    const float* b = T.frame (f1, level);
-    const float va = a[i0] + (a[i1] - a[i0]) * fx;
-    const float vb = b[i0] + (b[i1] - b[i0]) * fx;
+    const int i0 = (int) x; const float fx = x - (float) i0;
+    const int mask = size - 1;
+    const float va = hermite4 (T.frame (f0, level), i0, mask, fx);
+    if (ff < 1.0e-6f) return va;
+    const float vb = hermite4 (T.frame (f1, level), i0, mask, fx);
     return va + (vb - va) * ff;
 }
 } // namespace tb
