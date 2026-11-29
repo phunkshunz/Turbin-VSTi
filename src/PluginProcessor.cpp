@@ -84,6 +84,7 @@ void TurbinProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     ackParams.typ = isDemo ? 0 : (int) pv[2]->load();
     ackParams.rytm = (int) pv[3]->load(); ackParams.vandra = (int) pv[4]->load();
     ackParams.sprid = pv[5]->load(); ackParams.liv = pv[6]->load(); ackParams.sjalv = pv[7]->load() > 0.5f;
+    ackParams.xyX = px[0]->load(); ackParams.xyY = px[1]->load();
     ackord.process (ackParams, midi, chordMidi, n, ppq, bpm, getSampleRate(), playing);
 
     // rendera mellan MIDI-händelserna (sampelexakt), i bitar som får plats
@@ -280,7 +281,7 @@ void TurbinProcessor::randomise (const juce::String& section)
     if (section == "ackord")   // bara egen tärning, SLUMPA ALLT rör inte ackordmaskinen
     {
         setParam ("ack", (float) (1 + r.nextInt (kNumAck - 1)));
-        setParam ("ack_rytm", pick ({ 1, 1, 2, 3, 4, 5, 0 }));
+        setParam ("ack_rytm", pick ({ 1, 1, 2, 3, 4, 5, 0, 6 }));
         setParam ("ack_vandra", pick ({ 0, 2, 3, 3, 4 }));
         setParam ("ack_sprid", rnd (0.0f, 0.8f));
         setParam ("ack_liv", rnd (0.0f, 0.5f));

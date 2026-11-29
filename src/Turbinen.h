@@ -51,10 +51,10 @@ struct Varvtal
 
 // ------------------------------------------------------------ ACKORDMASKINEN
 enum AckTyp { AckAv = 0, AckMoll7, AckMoll9, AckDub, AckMoll11, AckSus2, AckSus4, AckKvint, AckMaj7, kNumAck };
-enum AckRytm { RHall = 0, RStab, RDub, RPuls, REuklid, RTakt, kNumRytm };
+enum AckRytm { RHall = 0, RStab, RDub, RPuls, REuklid, RTakt, RArp, kNumRytm };
 
 inline juce::StringArray ackNames()    { return { "AV", "MOLL 7", "MOLL 9", "DUB", "MOLL 11", "SUS 2", "SUS 4", "KVINT", "DUR 7" }; }
-inline juce::StringArray rytmNames()   { return { juce::String::fromUTF8 ("HÅLL"), "STAB", "DUB", "PULS", "EUKLID", "TAKT" }; }
+inline juce::StringArray rytmNames()   { return { juce::String::fromUTF8 ("HÅLL"), "STAB", "DUB", "PULS", "EUKLID", "TAKT", "ARP" }; }
 inline juce::StringArray vandraNames() { return { "AV", "1 TAKT", "2 TAKTER", "4 TAKTER", "8 TAKTER" }; }
 
 struct AckordParams
@@ -62,6 +62,7 @@ struct AckordParams
     int typ = AckAv, rytm = RHall, vandra = 0;
     float sprid = 0.0f, liv = 0.0f;
     bool sjalv = false;
+    float xyX = 0.5f, xyY = 0.5f;   // XY-plattan styr ARP: X = hur tätt och vilt, Y = hur högt och brett
 };
 
 class Ackord
@@ -87,7 +88,8 @@ public:
             (1 << 3) | (1 << 7) | (1 << 10) | (1 << 14),                   // DUB
             0x5555,                                                          // PULS: alla åttondelar
             (1 << 0) | (1 << 3) | (1 << 6) | (1 << 10) | (1 << 13),        // EUKLID 5 av 16
-            1 };                                                             // TAKT: en gång per takt
+            1,                                                               // TAKT: en gång per takt
+            0xFFFF };                                                        // ARP: varje sextondel får chansen
         return (m[juce::jlimit (0, kNumRytm - 1, rytm)] >> (step & 15)) & 1;
     }
     static int vandraBars (int v) { static const int b[] = { 0, 1, 2, 4, 8 }; return b[juce::jlimit (0, 4, v)]; }
@@ -100,6 +102,7 @@ public:
                   double ppq, double bpm, double sr, bool playing)
     {
         out.clear();
+        curN = n;
         const bool on = a.typ != AckAv;
         if (! on)
         {
@@ -155,6 +158,7 @@ public:
                     const int step = (int) (((int64_t) k) % 16 + 16) % 16;
                     stepNow.store (step);
                     if (! hit (a.rytm, step)) continue;
+                    if (a.rytm == RArp) { arpStep (a, out, at, rootNow (a, k / 4.0), step, bps); continue; }
                     const double gateBeats = a.rytm == RTakt ? 3.75 : 0.2;
                     startChord (a, out, at, rootNow (a, k / 4.0), heldCount > 0 ? lastVel : 0.8f, (int64_t) (gateBeats / bps));
                 }
@@ -225,6 +229,45 @@ private:
             if (gate > 0 && offCount < (int) std::size (offs)) offs[offCount++] = { clock + at + gate, note };
         }
     }
+    // ARP: generativ arpeggiator. Spelar ackordets toner en i taget, sextondel för sextondel.
+    // Den vandrar mest uppåt eller nedåt genom tonerna, hoppar ibland, upprepar ibland och tar
+    // pauser. XY-plattan styr: X = hur tätt och vilt (fler toner, fler hopp, dubbelslag),
+    // Y = hur högt och brett (fler oktaver). Ettan och trean i takten slår alltid och lite hårdare.
+    void arpStep (const AckordParams& a, juce::MidiBuffer& out, int at, int root, int step, double bps)
+    {
+        const float x = juce::jlimit (0.0f, 1.0f, a.xyX), y = juce::jlimit (0.0f, 1.0f, a.xyY);
+        const bool strong = (step & 7) == 0;
+        if (! strong && rnd() > 0.35f + 0.6f * x) { releaseAll (out, at); return; }   // paus
+        int iv[kMaxNotes];
+        const int cnt = intervals (a.typ, iv);
+        const int oct = 1 + juce::roundToInt (y * 2.0f);          // 1–3 oktaver
+        const int total = cnt * oct;
+        const float r = rnd();
+        if (r < 0.12f + 0.25f * x)       arpPos += (rnd() < 0.5f ? -1 : 1) * (2 + (int) (rnd() * 3.0f));  // hopp
+        else if (r < 0.2f + 0.25f * x)   {}                                                               // upprepa
+        else                             arpPos += arpDir;                                                // vandra
+        if (arpPos >= total) { arpPos = total - 2; arpDir = -1; }
+        if (arpPos < 0)      { arpPos = std::min (1, total - 1); arpDir = 1; }
+        if (strong && rnd() < 0.15f) arpDir = -arpDir;
+        arpPos = juce::jlimit (0, std::max (0, total - 1), arpPos);
+        const int note = juce::jlimit (0, 127, root + iv[arpPos % cnt] + 12 * (arpPos / cnt) + (a.sprid > 0.66f && arpPos == 0 ? -12 : 0));
+        float v = (strong ? 0.95f : 0.7f + 0.2f * rnd()) * (1.0f - a.liv * 0.3f * rnd());
+        releaseAll (out, at);
+        const int64_t gate = (int64_t) ((0.12 + 0.1 * (1.0 - x)) / bps);
+        playOne (out, at, note, v, gate);
+        const int at2 = at + (int) (0.125 / bps);
+        if (x > 0.6f && at2 < curN && rnd() < (x - 0.6f) * 0.9f)        // dubbelslag på trettiotvåendel
+            playOne (out, at2, note, v * 0.75f, (int64_t) (0.08 / bps));
+    }
+    void playOne (juce::MidiBuffer& out, int at, int note, float v, int64_t gate)
+    {
+        out.addEvent (juce::MidiMessage::noteOn (1, note, juce::jlimit (0.05f, 1.0f, v)), at);
+        if (soundCount < (int) std::size (sounding)) sounding[soundCount++] = note;
+        noteMask[note >> 6] |= (uint64_t) 1 << (note & 63);
+        if (gate > 0 && offCount < (int) std::size (offs)) offs[offCount++] = { clock + at + gate, note };
+    }
+    int arpPos = 0, arpDir = 1, curN = 1;
+
     void noteOff (juce::MidiBuffer& out, int note, int at)
     {
         for (int i = 0; i < soundCount; ++i)

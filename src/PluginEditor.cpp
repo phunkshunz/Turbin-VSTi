@@ -688,7 +688,7 @@ public:
         addAndMakeVisible (flakt);
         ackCard = &card ("ACKORDMASKIN", U ("en tangent blir ett ackord"));
         ack = &combo ("ack", U ("Vilket ackord en tangent blir. AV = vanlig synt. DUB = det öppna moll-ackordet från dub techno."));
-        rytm = &combo ("ack_rytm", U ("HÅLL = ackordet ligger så länge du håller tangenten. STAB, DUB, PULS, EUKLID och TAKT stöter ackordet i takt när låten spelar."));
+        rytm = &combo ("ack_rytm", U ("HÅLL = ackordet ligger så länge du håller tangenten. STAB, DUB, PULS, EUKLID och TAKT stöter ackordet i takt när låten spelar. ARP spelar tonerna en i taget och hittar på slingan själv. XY-plattan styr den: höger = tätare och vildare, upp = fler oktaver."));
         vandra = &combo ("ack_vandra", U ("Ackordet vandrar genom en mörk ackordföljd. Ett steg per 1, 2, 4 eller 8 takter."));
         sprid = &knob ("ack_sprid", "SPRIDNING", cold, U ("Öppnare ackord: tonerna sprids ut, och grundtonen läggs till en oktav under."));
         liv = &knob ("ack_liv", "LIV", cold, U ("Lite olika varje gång: styrkan och omvändningen varierar."));
